@@ -330,9 +330,9 @@ export class Duo{
         '<input id="driveCode" placeholder="XXXX XXXX XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="160" enterkeyhint="go" value="'+normalizeCode(this.code)+'">'+
         row('join','Request to join','duo',true)+car+
         (this.host?row('switch','Host instead','duoKey'):'')+
-        '<p class="driveNote">Enter a host’s code or open an invite link. Up to 12 drivers can join the same route.</p>'
+        '<p class="driveNote">'+(this.host?'Enter a host’s code or open an invite link.':'To host from this device, open your private host launcher first. Then choose Host multiplayer.')+' Up to 12 drivers can join the same route.</p>'
     }else{
-      body=(this.replace?row('replace','Replace open drive','restart',true):row('create','Create invitation','duo',true))+
+      body=(this.replace?row('replace','Replace open drive','restart',true):row('create','Host a drive','duo',true))+
         adjust('duo-sector','Start',sections[this.sector].name,'pin')+car+
         row('remember',this.saved?'Saved on this device':'Remember this device',this.saved?'check':'duoKey')+
         '<div class="extraDuo">'+row('switch','Join with code','duoCopy')+row('forget',this.confirmForget?'Forget now':'Forget host pass','close')+'</div>'+

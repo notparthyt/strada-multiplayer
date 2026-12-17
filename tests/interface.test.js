@@ -219,6 +219,20 @@ test('Adaptive Ultra keeps the long view in motion and returns to a full sample 
   assert.equal(new Strada().prefs.dynamic,false)
   assert.equal(g.scale,ultra.scale)
 })
+test('Multiplayer pause action identifies hosts and GPU preference cycles and persists',async()=>{
+  const a=app(),m=a.menu
+  a.duo.online=true;a.duo.host=true
+  m.show('pause')
+  assert.equal(document.querySelector('[data-action="lobby"] span')?.textContent,'Host multiplayer')
+  a.duo.host=false;m.build()
+  assert.equal(document.querySelector('[data-action="lobby"] span')?.textContent,'Join multiplayer')
+  await m.act('settings')
+  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/High performance/)
+  await m.act('set-gpu',1)
+  assert.equal(a.prefs.gpu,2)
+  assert.equal(new Strada().prefs.gpu,2)
+  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/Power saving/)
+})
 test('Throttle, side looks and paused state never leak across a menu change',()=>{
   const a=app()
   key('KeyW');key('KeyQ')

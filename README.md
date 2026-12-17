@@ -10,7 +10,7 @@ One continuous mountain road, 24 km (14.9 mi) from Lago di Sera to the lighthous
 
 Open the link above or double-click `play/Strada.html` in the offline edition. A current desktop browser with WebGL 2, graphics acceleration and gzip decompression is recommended. The first launch loads the landscape and compiles shaders. The gallery of nine in-game photographs closes as soon as the first frame is ready.
 
-Press **W** to set off. Browser audio starts with an input. Press **Esc** for **Change car**, **Route**, **Photo mode**, **Controls**, **Settings**, **Road race** and **Time trial**. Race and trial rules limit some actions after launch.
+Press **W** to set off. Browser audio starts with an input. Press **Esc** for the pause menu, then choose **Host multiplayer** (with the private host pass loaded) or **Join multiplayer**. Use **Settings → Video → GPU preference** to request browser-default, high-performance or power-saving graphics; this is a hint, not a way to select a named GPU, and takes effect after reloading. The pause menu also includes **Change car**, **Route**, **Photo mode**, **Controls**, **Road race** and **Time trial**. Race and trial rules limit some actions after launch.
 
 | Key | Action |
 | --- | --- |
@@ -34,7 +34,7 @@ A standard gamepad uses the left stick for steering, triggers for braking and ac
 
 ### Private drive
 
-The host opens the private host pass, chooses a car and one of the six route regions, and selects **Create invitation**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Private drive**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive when the lobby shows the expected players. The invitation code is the admission credential; keep it private.
+The host opens the private host pass, chooses a car and one of the six route regions, and selects **Host a drive**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Join multiplayer**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive when the lobby shows the expected players. The invitation code is the admission credential; keep it private.
 
 All cars share the selected starting region, road, weather and lighting. Each driver keeps their own camera, controls, graphics and units. Vehicles stream directly between peers over encrypted WebRTC data channels; the Worker is used for room admission and encrypted connection setup, not vehicle-state relay. Every browser maintains up to 11 direct peer connections. Each client resolves its own car contacts from the latest peer snapshots, so collision response is real-time but can differ slightly across devices under latency. Network setup can expose connection addresses to other drivers. There is no voice or video chat, TURN relay, or fallback for networks that block direct WebRTC.
 

@@ -77,10 +77,11 @@ function release(g){
   g.traverse(o=>{if(o.userData.own)o.geometry.dispose()})
 }
 export class Renderer {
-  constructor(canvas,report){
+  constructor(canvas,report,gpu=1){
     this.canvas=canvas
     this.report=report
-    this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false,stencil:false})
+    const powerPreference=['default','high-performance','low-power'][Math.max(0,Math.min(2,Math.round(gpu)))]
+    this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference,alpha:false,stencil:false})
     this.r.info.autoReset=false
     this.r.setClearColor(0x89949e)
     this.scene=new T.Scene()
