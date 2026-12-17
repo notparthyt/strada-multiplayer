@@ -81,12 +81,13 @@ class MultiPeer{
   }
   async publish(pc,type){
     await new Promise(resolve=>{
-      let timer=setTimeout(done,8000)
+      let timer
       const done=()=>{
         clearTimeout(timer)
         if(pc.iceGatheringState!=='complete')pc.onicegatheringstatechange=null
         resolve()
       }
+      timer=setTimeout(done,8000)
       pc.onicegatheringstatechange=()=>{
         if(pc.iceGatheringState==='complete')done()
       }

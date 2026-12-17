@@ -24,3 +24,31 @@ test('Unconfigured or rate-limited Baton falls back to Cloudflare STUN with a vi
   assert.match(notices[0],/not configured/)
   assert.match(notices[1],/rate-limited/)
 })
+
+test('A host peer publishes its offer after ICE gathering completes',async()=>{
+  const previousPeerConnection=globalThis.RTCPeerConnection
+  class PeerConnection{
+    constructor(){this.iceGatheringState='complete';this.connectionState='new';this.signalingState='stable'}
+    createDataChannel(label){return {label,readyState:'connecting',bufferedAmount:0,close(){},send(){}}}
+    async createOffer(){return {type:'offer',sdp:'v=0\r\na=candidate:1 1 UDP 1 192.0.2.1 9 typ host\r\n'}}
+    async setLocalDescription(description){this.localDescription=description;this.signalingState='have-local-offer'}
+    close(){this.connectionState='closed';this.iceGatheringState='closed'}
+  }
+  globalThis.RTCPeerConnection=PeerConnection
+  const link=new MultiLink({code:newRoom(),seat:0})
+  link.cipher=Promise.resolve({seal:async()=> 'c2VhbGVk'})
+  link.wake=()=>{}
+  try{
+    link.process({now:Date.now(),start:0,setup:{sector:0},members:[0,1]})
+    for(let i=0;i<20&&!link.outgoing.size;i++)await new Promise(resolve=>setTimeout(resolve,5))
+    assert.equal(link.outgoing.size,1)
+    assert.equal(link.peers.get(1).retries||0,0)
+  }finally{
+    for(const peer of link.peers.values()){
+      clearTimeout(peer.retryTimer)
+      peer.close()
+    }
+    link.running=false
+    globalThis.RTCPeerConnection=previousPeerConnection
+  }
+})
