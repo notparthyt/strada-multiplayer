@@ -9,7 +9,9 @@ import {scanCode} from '../src/invite-qr.js'
 import {brand} from '../src/icons.js'
 
 export function hostPage(origin,secret,license){
-  const url=origin+'/#host='+secret
+  const link=new URL(origin)
+  link.hash='host='+secret
+  const url=link.href
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -37,19 +39,19 @@ aside p{font-size:15px;margin-top:1.05em}
 <body><main>
 <header>`+brand+`<small>Privater Zugang</small></header>
 <section><div>
-<h1>Zu zweit auf die Strecke</h1>
+<h1>Gemeinsam auf die Strecke</h1>
 <p>Öffne das Spiel hier am Rechner oder scanne den QR-Code mit deinem eigenen Handy.</p>
 <ol>
-<li>Wähle Auto und Startort. Tippe auf <b>Create invitation</b>.</li>
-<li>Teile nur den neuen <b>Einladungslink</b> oder den <b>12-stelligen Code</b>. Auf dem anderen Gerät geht das über <b>Pause → Private drive → Request to join</b>.</li>
-<li>Vergleicht die vier Ziffern auf beiden Geräten. Stimmen sie überein, tippe auf <b>Start together</b>.</li>
+<li>Wähle Auto und Startregion. Tippe auf <b>Create invitation</b>.</li>
+<li>Teile nur den neuen <b>Einladungslink</b> oder den <b>12-stelligen Code</b>. Bis zu elf weitere Fahrer wählen <b>Pause → Private drive → Request to join</b>.</li>
+<li>Prüfe die Spielerzahl und tippe auf <b>Start together</b>.</li>
 </ol>
 </div><aside>
 <a href="`+url+`" rel="noreferrer noopener" target="_blank">Am Rechner starten</a>
 <details><summary>QR-Code für mein Handy</summary>`+scanCode(url,'Eigener Zugang zur privaten Fahrt')+`</details>
 <p>Mit <b>Remember this device</b> kannst du den Zugang auf deinem eigenen Gerät speichern.</p>
 </aside></section>
-<footer><strong>Diese Datei bleibt bei dir.</strong> Mit diesem QR-Code oder dem Startlink kann man Einladungen erstellen und eine laufende Fahrt ersetzen. Schicke beides an niemanden.</footer>
+<footer><strong>Diese Datei bleibt bei dir.</strong> Mit diesem QR-Code oder dem Startlink kann man private Einladungen erstellen. Schicke beides an niemanden.</footer>
 </main></body>
 <!-- QR Code Generator
 `+license+`
@@ -57,7 +59,8 @@ aside p{font-size:15px;margin-top:1.05em}
 }
 export async function makePass(origin,file=resolve(homedir(),'STRADA-Privat.html')){
   const link=new URL(origin)
-  if(link.protocol!=='https:'||link.href!==link.origin+'/')throw Error('Use an HTTPS site origin.')
+  if(link.protocol!=='https:'||!link.pathname.endsWith('/')||link.search||link.hash||
+    link.href!==link.origin+link.pathname)throw Error('Use an HTTPS game URL ending in /.')
   const base=await realpath(fileURLToPath(new URL('../',import.meta.url)))+sep
   const destination=await realpath(dirname(resolve(file)))+sep
   if(destination.toLowerCase().startsWith(base.toLowerCase())||!file.endsWith('.html'))throw Error('Save the HTML pass outside the game and server folders.')
@@ -68,9 +71,10 @@ export async function makePass(origin,file=resolve(homedir(),'STRADA-Privat.html
   }catch(e){
     if(e.code!=='EEXIST')throw e
     const saved=await readFile(file,'utf8')
-    const match=saved.match(/href="([^"]+)\/#host=([A-Za-z0-9_-]{43})"/)
-    if(!match||match[1]!==link.origin)throw Error('A different file already exists at that location.')
-    secret=match[2]
+    const match=saved.match(/href="([^"]+#host=[A-Za-z0-9_-]{43})"/)
+    if(!match||new URL(match[1]).origin+new URL(match[1]).pathname!==link.origin+link.pathname)
+      throw Error('A different file already exists at that location.')
+    secret=new URL(match[1]).hash.slice(6)
   }
   return createHash('sha256').update('host/'+secret).digest('hex')
 }

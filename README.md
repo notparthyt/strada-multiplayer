@@ -1,10 +1,10 @@
 # STRADA · Passo Sera
 
-**[Play Strada in your browser](https://strada-passo-sera.lexn8.chatgpt.site/)** · [Quick start](#development) · [Film notes](FILMS.md) · [MIT license](LICENSE)
+**[Play Strada in your browser](https://notparthyt.github.io/strada-multiplayer/)** · [Quick start](#development) · [Film notes](FILMS.md) · [MIT license](LICENSE)
 
-[![Verona Corsa 6S driving through the forest in Strada](media/Strada.png)](https://strada-passo-sera.lexn8.chatgpt.site/)
+[![Verona Corsa 6S driving through the forest in Strada](media/Strada.png)](https://notparthyt.github.io/strada-multiplayer/)
 
-One continuous mountain road, 24 km (14.9 mi) from Lago di Sera to the lighthouse at Punta Stella. You can explore at your own pace, run a timed point-to-point drive with a ghost, or race five other cars. The solo game runs locally in the browser. The AI drivers use the same driving simulation. The online edition also has an invitation-only [private drive](#private-drive) for two people.
+One continuous mountain road, 24 km (14.9 mi) from Lago di Sera to the lighthouse at Punta Stella. You can explore at your own pace, run a timed point-to-point drive with a ghost, or race five other cars. The solo game runs locally in the browser. The AI drivers use the same driving simulation. The online edition also has an invitation-only [peer-to-peer drive](#private-drive) for up to 12 players.
 
 ## First drive
 
@@ -34,18 +34,15 @@ A standard gamepad uses the left stick for steering, triggers for braking and ac
 
 ### Private drive
 
-The public site is open for solo driving. A private host pass unlocks one invitation at a time. Anyone with the pass can act as the host, so keep the original file and its QR code private.
+The host opens the private host pass, chooses a car and one of the six route regions, and selects **Create invitation**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Private drive**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive when the lobby shows the expected players. The invitation code is the admission credential; keep it private.
 
-1. The host opens the pass on their own computer or scans its QR code with their phone. Choose a car and a starting region, then select **Create invitation**.
-2. Share only the new invitation link or 12-character code with the other driver. That driver can open the link, scan the new QR code, or choose **Pause → Private drive** and enter the code. Select a car and **Request to join**.
-3. Compare the four digits shown on both devices. The host selects **Start together** when they match. If someone unexpected requests the seat, cancel the invitation and make another.
-4. **Regroup** moves your car behind the other driver. Pausing your car leaves your partner free to drive. **End private drive** closes the session for both drivers.
+All cars share the selected starting region, road, weather and lighting. Each driver keeps their own camera, controls, graphics and units. Vehicles stream directly between peers over encrypted WebRTC data channels; the Worker is used for room admission and encrypted connection setup, not vehicle-state relay. Every browser maintains up to 11 direct peer connections. Each client resolves its own car contacts from the latest peer snapshots, so collision response is real-time but can differ slightly across devices under latency. Network setup can expose connection addresses to other drivers. There is no voice or video chat, TURN relay, or fallback for networks that block direct WebRTC.
 
-The two cars share the weather, lighting and road. Each driver chooses their own camera, controls, graphics and units. AI traffic and crash slow motion are off for this mode. The game uses a direct WebRTC connection when available, with Cloudflare STUN for connection discovery. Connection setup can reveal network addresses to the other driver. There is no voice chat. On networks that block the direct connection, the game switches to a slower same-origin relay.
+Invitations expire after 15 minutes. A started room expires after two hours; inactive seats are released after 45 seconds. Reopening the same tab can restore its authenticated seat while it remains active. **Remember this device** saves the host pass in this browser. **Forget host pass** removes the saved copy from the current browser and tab.
 
-The invitation lasts 15 minutes. A session expires after two hours from creation or two minutes without a heartbeat from either active seat. Refreshing the same tab can restore that seat while it is valid. When the page is hidden, the tab saves the last car snapshot in session storage. After a reload, the car restarts parked at the latest valid position from the tab or server. **Remember this device** saves the host pass in this browser. **Forget host pass** removes the saved copy from the current browser and tab.
+The Worker stores a room setup, hashed room and seat credentials, heartbeat times, and short-lived encrypted WebRTC offers/answers. It does not store car snapshots or driving history. Leaving removes the seat; the host can end and delete the room.
 
-The service stores one room record with hashed credentials, connection times, the four-digit check, encrypted connection offers and each car’s latest snapshot. It keeps no driving history. Leaving removes the record. An expired record is inaccessible and is overwritten by the next room.
+GitHub Pages hosts only the static game. Internet multiplayer requires the separate Cloudflare Worker and D1 database to be deployed and configured. The Pages build needs the repository variable `VITE_MULTIPLAYER_API` set to the Worker URL ending in `/api/drive12`; until configured, the Pages build keeps the multiplayer menu disabled.
 
 ### Garage
 
@@ -102,29 +99,49 @@ node tools/check-audio.mjs --quick
 
 `npm run verify:shaders` requires the Khronos `glslangValidator` executable on PATH or in `GLSLANG_VALIDATOR`. The optional browser checks use the installed Google Chrome and Playwright. `node tools/drive-check.mjs` tests the offline version silently. Set `WEBSITE` to a game URL to check a hosted build instead.
 
-### Running a private server
+### Testing multiplayer locally
 
-The portable file and a plain static host support solo play. To exercise multiplayer on one development machine, run the following after `npm ci`.
+The portable file and plain static hosts support solo play. To exercise the Worker API and WebRTC lobby on one development machine, run the following after `npm ci`.
 
 ```sh
 npm run build
 node tools/drive-preview.mjs
 ```
 
-Open the temporary host URL printed in your terminal, then use a second browser profile for the invitation. The preview listens on the loopback interface and uses an in-memory SQLite database. Closing it clears test credentials. The checks below each start an isolated preview with disposable credentials. Run them one at a time after the build with Chrome installed. The interface and two-driver checks use hardware-accelerated WebGL.
+Open the temporary host URL printed in your terminal, then use a second browser profile for the invitation. The preview listens on the loopback interface and uses an in-memory SQLite database. Closing it clears test credentials. The checks below each start an isolated preview with disposable credentials. Run them one at a time after the build with Chrome installed. The interface and driving checks use hardware-accelerated WebGL.
 
 ```sh
-# Seat admission, third-player rejection, network interruption and recovery
+# Legacy two-seat endpoint validation
 node tools/check-link.mjs
 # Phone and desktop menus, audio sliders, touch layout and QR code size
 node tools/check-interface.mjs
-# Manual invitation entry, same-model cars, high-DPI phone, collision and repair
+# Direct peer-to-peer driving, manual code entry, collisions and repair
 node tools/check-duo.mjs --same --code --retina --reload-host --impact
-# Server relay without WebRTC, reload during play, impact and tyre damage
-node tools/check-duo.mjs --relay --reload --impact
 ```
 
-For a separate deployment, serve `dist/` and the Worker in `server/index.js` from the same HTTPS origin. Bind the asset service as `ASSETS` and a D1 database as `DB`. Apply `server/drizzle/0000_private_drive.sql` once. Generate your own private launcher with `node tools/host-access.mjs https://your-site.example`. The command creates `STRADA-Privat.html` in your home directory and prints the digest for the server secret `STRADA_HOST_SHA256`. Keep the launcher outside the repository and deployment. Changing that secret invalidates the old host pass. Existing sessions keep their own seat credentials until closed or expired.
+### Deploying multiplayer
+
+GitHub Pages is deployed by `.github/workflows/pages.yml`. After the first workflow run, set the Pages source to **GitHub Actions** in repository settings. To enable internet multiplayer, deploy `server/index.js` as a Cloudflare Worker and bind a D1 database named `strada-multiplayer` as `DB`. The Worker may serve its own static assets with the `ASSETS` binding, but the game remains published on Pages.
+
+Create `wrangler.jsonc` with the Worker entry point and these bindings (replace the database ID after creating D1):
+
+```jsonc
+{
+  "name": "strada-multiplayer",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "strada-multiplayer",
+    "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+    "migrations_dir": "server/drizzle"
+  }],
+  "vars": { "MULTIPLAYER_ORIGIN": "https://<github-user>.github.io" }
+}
+```
+
+Create the D1 database with `npx wrangler d1 create strada-multiplayer`, apply both migrations with `npx wrangler d1 migrations apply strada-multiplayer --remote`, then set the host-pass digest using `npx wrangler secret put STRADA_HOST_SHA256` and deploy with `npx wrangler deploy`. Generate a private host launcher with `node tools/host-access.mjs https://<github-user>.github.io/strada-multiplayer/`; keep the launcher outside the repository. Set the repository Actions variable `VITE_MULTIPLAYER_API` to `https://<worker-host>/api/drive12` and rerun the Pages workflow. The `MULTIPLAYER_ORIGIN` Worker variable must match the Pages origin exactly. Never commit the host pass or its digest.
 
 The shipped Sites deployment uses the same content with an additional lossless geometry packing step. `tools/site-static.mjs` expects a separately initialized Sites checkout. `tools/check-site.mjs` verifies unpacked model and asset hashes against `dist/`. A standard static web server can use the regular `dist/` output directly.
 

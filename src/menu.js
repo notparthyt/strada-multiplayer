@@ -197,7 +197,7 @@ export class Menu {
         (!event&&this.app.duo.online?row('lobby','Private drive','duo'):'')+bookmark+row('route','Route map','pin')+challenge+times+
         row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+row('restart','Restart','restart')+'</nav>'
       if(s.pair){
-        const t=s.pair.peer
+        const t=this.app.duo.partner()
         body='<nav>'+row('resume','Resume','resume')+
           (t.active?row('duo-regroup','Regroup','duo'): '')+
           row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+

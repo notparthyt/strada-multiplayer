@@ -25,13 +25,15 @@ async function ready(page){
   assert.equal(await page.evaluate(()=>location.hash.length),0,'Secrets must be cleared from the address bar')
 }
 async function view(page){
-  return page.evaluate(()=>({
-    d:Math.round(state.d*10)/10,peer:state.pair?Math.round(state.pair.peer.d*10)/10:null,
-    l:Math.round(state.l*100)/100,mode:app.menu.page,match:!!state.pair,active:state.pair?.peer.active||false,
-    cars:[state.carId,state.pair?.peer.id],direct:app.duo.link?.fast,online:app.duo.online,
+  return page.evaluate(()=>{
+    const t=state.traffic.find(car=>car.remote&&car.active)||state.pair?.peer
+    return {
+    d:Math.round(state.d*10)/10,peer:state.pair?Math.round(t.d*10)/10:null,
+    l:Math.round(state.l*100)/100,mode:app.menu.page,match:!!state.pair,active:t?.active||false,
+    cars:[state.carId,t?.id],direct:app.duo.link?.fast,online:app.duo.online,
     vel:Math.round(state.vel),stale:app.duo.link?.failures,foreground:!document.hidden,
     alert:document.querySelector('.driveMessage')?.textContent?.slice(0,40)
-  }))
+  }})
 }
 async function playPhone(p){
   const xy=async id=>{
@@ -74,30 +76,29 @@ async function collisionPass(host,guest){
     app.clearInput()
   },{d,l})
   await Promise.all([grid(host,4150,.35),grid(guest,4158,.35)])
-  await wait(host,()=>state.pair.solid&&Math.abs(state.pair.peer.d-4158)<1)
-  await wait(guest,()=>game.trafficLookup(state.pair.peer)?.data.lite===false)
+  await wait(host,()=>state.pair.solidFor(remoteCar().remoteSeat)&&Math.abs(remoteCar().d-4158)<1)
+  await wait(guest,()=>game.trafficLookup(remoteCar())?.data.lite===false)
   await host.evaluate(()=>{state.vel=20})
   await Promise.all([host,guest].map(p=>wait(p,()=>state.contact?.traffic&&state.bodyWear>.02,6800)))
-  await wait(host,()=>state.pair.pending.length===0)
   for(const p of [host,guest]){
-    await wait(p,()=>game.crashes.player.events&&game.trafficLookup(state.pair.peer)?.panelDamage?.events,4800)
+    await wait(p,()=>game.crashes.player.events&&game.trafficLookup(remoteCar())?.panelDamage?.events,4800)
     const report=await p.evaluate(()=>({
-      dv:state.contact.deltaV,own:game.crashes.player.events,other:game.trafficLookup(state.pair.peer)?.panelDamage?.events,
-      ack:state.pair.ack,pending:state.pair.pending.length,wear:state.bodyWear
+      dv:state.contact.deltaV,own:game.crashes.player.events,other:game.trafficLookup(remoteCar())?.panelDamage?.events,
+      wear:state.bodyWear
     }))
     console.log('Car-to-car',report)
     assert(report.dv>6&&report.own>=1&&report.other>=1,'Both cars must have deformed panels')
   }
   await shot(host,'contact')
   await Promise.all([grid(host,4210,1.3),grid(guest,4199,-1.2)])
-  await wait(guest,()=>state.pair.peer.d>4209&&!state.pair.peer.tyres)
+  await wait(guest,()=>remoteCar().d>4209&&!remoteCar().tyres)
   await host.evaluate(()=>{Object.assign(state,{l:3.79,yaw:.28,vel:42,sideVel:14})})
-  await wait(guest,()=>state.pair.peer.lastImpact&&state.pair.peer.tyres&&game.trafficLookup(state.pair.peer)?.panelDamage?.events,5400)
+  await wait(guest,()=>remoteCar().lastImpact&&remoteCar().tyres&&game.trafficLookup(remoteCar())?.panelDamage?.events,5400)
   // Wait for the spring to settle beyond 15 mm. The first telemetry
   // packet can contain a mid-collapse sample (~13 mm) just after release.
-  await wait(guest,()=>game.trafficLookup(state.pair.peer)?.params.tyreFold?.value.some(x=>x>.015),4300)
+  await wait(guest,()=>game.trafficLookup(remoteCar())?.params.tyreFold?.value.some(x=>x>.015),4300)
   const corner=await guest.evaluate(()=>{
-    const t=state.pair.peer,m=game.trafficLookup(t)
+    const t=remoteCar(),m=game.trafficLookup(t)
     return {wear:state.bodyWear,tyres:t.tyres,force:t.lastImpact.deltaV,
       lit:!m.data.lite,flat:[...m.params.tyreFold.value],glass:m.panelDamage?.glass.active,
       rpm:t.rpm,pressure:t.visualRide?.wheels.map(w=>w.pressure),torn:m.rims.filter(w=>w.userData.belt?.visible).length}
@@ -111,16 +112,16 @@ async function collisionPass(host,guest){
   assert.match(await warning.textContent(),/tyre.*burst/i)
   await warning.tap({timeout:2600})
   await wait(host,()=>!state.ride.burstMask&&document.querySelector('#signal').hidden)
-  await wait(guest,()=>!state.pair.peer.lastImpact&&!state.pair.peer.tyres)
-  await wait(guest,()=>!game.trafficLookup(state.pair.peer)?.panelDamage?.damaged)
+  await wait(guest,()=>!remoteCar().lastImpact&&!remoteCar().tyres)
+  await wait(guest,()=>!game.trafficLookup(remoteCar())?.panelDamage?.damaged)
   await wait(guest,()=>{
-    const car=game.trafficLookup(state.pair.peer)
+    const t=remoteCar(),car=game.trafficLookup(t)
     return car&&!car.data.lite&&car.params.tyreFold.value.every(v=>v===0)&&
-      !car.rims.some(w=>w.userData.belt?.visible)&&state.pair.peer.visualRide?.wheels.every(w=>w.pressure===1)
+      !car.rims.some(w=>w.userData.belt?.visible)&&t.visualRide?.wheels.every(w=>w.pressure===1)
   })
   await shot(guest,'other-repair')
 }
-export async function playDuo({origin,host,root='dist',relay=false,live=false,reload=false,impact=false,manual=false,same=false,retina=false}={}){
+export async function playDuo({origin,host,root='dist',live=false,reload=false,impact=false,manual=false,same=false,retina=false}={}){
   if(freemem()<8*1024**3)throw Error('Not enough spare RAM for two WebGL contexts.')
   if(!live)mkdirSync(folder,{recursive:true})
   const local=!live?await previewDrive({root}):null
@@ -130,18 +131,18 @@ export async function playDuo({origin,host,root='dist',relay=false,live=false,re
   async function driver(mobile,fragment){
     const c=await browser.newContext({viewport:mobile?phone:desktop,deviceScaleFactor:mobile&&retina?3:1,isMobile:mobile,
       hasTouch:mobile,acceptDownloads:false})
-    await c.addInitScript(({mobile,relay,retina})=>{
+    await c.addInitScript(({mobile,retina})=>{
       const key='strada-passo-sera-1'
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({quality:mobile&&retina?0:1,car:mobile?1:0,frameLimit:1,muted:true,
         motion:false,traffic:false,weather:mobile?1:0,sky:mobile?2:0}))
-      if(relay)Object.defineProperty(window,'RTCPeerConnection',{value:undefined})
-    },{mobile,relay,retina})
+    },{mobile,retina})
     const page=await c.newPage()
     page.setDefaultTimeout(7500)
     page.on('pageerror',e=>errors.push(e.message.split('\n')[0].slice(0,150)))
     page.on('console',m=>{if(m.type()==='error'&&m.text().includes('THREE.'))errors.push('WebGL renderer error')})
     await page.goto(origin+'/?diagnostics=1'+fragment,{waitUntil:'domcontentloaded',timeout:85000})
     await ready(page)
+    await page.evaluate(()=>{window.remoteCar=()=>state.traffic.find(car=>car.remote&&car.active)||state.pair?.peer})
     return page
   }
   try{
@@ -176,24 +177,23 @@ export async function playDuo({origin,host,root='dist',relay=false,live=false,re
       assert.equal((await input.inputValue()).replaceAll(' ',''),join.slice(6))
       await input.press('Enter')
     }else await act(page2,'duo-join')
-    phase='check both numbers'
+    phase='wait for full mesh'
     await wait(page1,()=>document.querySelector('[data-action="duo-admit"]'))
-    const pin=await page1.locator('.pairCode').textContent()
-    assert(/^\d\d \d\d$/.test(pin)&&pin===await page2.locator('.pairCode').textContent(),'The two screens must agree')
+    await wait(page1,()=>app.duo.link.members.length===2)
     assert(!(await view(page2)).match)
-    console.log('Both drivers confirmed. No pre-approval driving.')
+    console.log('Both drivers joined the private room')
     if(!live)await shot(page1,'check')
     await tap(page1,'duo-admit')
     admitted=true
     phase='countdown'
-    const gate=p=>wait(p,()=>state.pair?.peer.active&&!app.duo.locked,22000)
+    const gate=p=>wait(p,()=>remoteCar()?.active&&!app.duo.locked,22000)
     await Promise.all([gate(page1),gate(page2)])
     const [a,b]=await Promise.all([view(page1),view(page2)])
     console.log('Grid',a,b)
     assert.deepEqual(a.cars,[1,same?1:0])
     assert.deepEqual(b.cars,[same?1:0,1])
-    assert(a.d>1000&&a.l<0&&b.l>0&&Math.abs(a.d-b.d)<1)
-    if(relay)assert(!a.direct&&!b.direct)
+    assert(a.d>1000&&a.l<0&&b.l===0&&Math.abs(a.d-b.d)<1)
+    assert(a.direct&&b.direct,'Both drivers must use direct WebRTC links')
     if(!live){await shot(page1,'pair-phone');await shot(page2,'pair-desktop')}
     phase='two controls'
     await page2.keyboard.down('w')
@@ -206,10 +206,10 @@ export async function playDuo({origin,host,root='dist',relay=false,live=false,re
     assert(Math.abs(m.peer-n.d)<8&&Math.abs(n.peer-m.d)<8,'The predicted positions should agree')
     phase='pause and regroup'
     await page1.locator('[data-do="pause"]').tap()
-    await wait(page2,()=>state.pair.peer.paused)
+    await wait(page2,()=>remoteCar().paused)
     if(!live)await shot(page1,'pause-pair')
     await tap(page1,'duo-regroup')
-    await wait(page2,()=>!state.pair.peer.paused)
+    await wait(page2,()=>!remoteCar().paused)
     if(reload){
       phase='reconnect after reload'
       // Stop exactly where the player lets go, including in the interval
@@ -263,6 +263,6 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const flag=name=>process.argv.includes('--'+name)
   await playDuo({
     manual:flag('code'),same:flag('same'),retina:flag('retina'),impact:flag('impact'),
-    relay:flag('relay'),reload:flag('reload-host')?'host':flag('reload'),root:process.env.WEB_ROOT||'dist'
+    reload:flag('reload-host')?'host':flag('reload'),root:process.env.WEB_ROOT||'dist'
   })
 }

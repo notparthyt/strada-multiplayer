@@ -217,3 +217,54 @@ test('Motion frames remain bounded through a full paired drive and maximum impul
     assert.ok(raw.length<1500&&readFrame(raw))
   }
 })
+
+test('Eleven remote sessions keep independent interpolation, acknowledgements and collisions',()=>{
+  const host=player(0,0)
+  host.pair.mesh=true
+  const settings={paints:[6,1,3],designs:[[1,2,2],[3,0,3],[0,0,0]]}
+  const remotes=[]
+  for(let seat=1;seat<12;seat++){
+    const remote=player(seat,seat%3)
+    remote.d=5147+Math.floor(seat/3)*8
+    remote.l=[-2,0,2][seat%3]
+    remote.vel=seat===2?31:12+seat
+    remotes.push(remote)
+    assert.ok(host.pair.receive(remote.pair.frame(remote,settings,60000+seat,false),60000+seat,seat))
+  }
+  host.tick({})
+  assert.equal(host.traffic.length,11)
+  assert.equal(new Set(host.traffic.map(car=>car.remoteSeat)).size,11)
+  for(let seat=1;seat<12;seat++)assert.ok(host.pair.solidFor(seat))
+
+  const remote=remotes[1]
+  remote.d=host.d+4.68
+  remote.l=host.l
+  host.pair.receive(remote.pair.frame(remote,settings,61000,false),61000,2)
+  host.pair.peers.get(2).ack=3
+  assert.equal(readFrame(host.pair.frame(host,settings,61200,false,2)).ack,3)
+  assert.equal(readFrame(host.pair.frame(host,settings,61200,false,1)).ack,0)
+  const lives=[...host.pair.peers].map(([seat,peer])=>[seat,peer.life])
+  host.pair.resetCar()
+  for(const [seat,life] of lives)assert.equal(host.pair.peers.get(seat).life,life+1)
+})
+
+test('Mesh drivers resolve local car contacts without replaying another peer’s impulses',()=>{
+  const host=player(0,0),guest=player(2,1)
+  host.pair.mesh=guest.pair.mesh=true
+  host.l=guest.l=0
+  host.vel=31;guest.vel=13;guest.d=host.d+4.68
+  const settings={paints:[6,1,3],designs:[[1,2,2],[3,0,3],[0,0,0]]}
+  assert.ok(host.pair.receive(guest.pair.frame(guest,settings,70000,false),70000,2))
+  assert.ok(host.pair.solidFor(2))
+  for(let i=0;i<24&&!host.events.some(e=>e.type==='impact');i++)host.tick({})
+  assert.ok(host.events.some(e=>e.type==='impact'))
+  assert.equal(host.pair.peers.get(2).pending.length,0)
+
+  const other=player(0,0),driver=player(2,1)
+  other.pair.mesh=driver.pair.mesh=true
+  other.l=driver.l=0
+  other.vel=31;driver.vel=13;  other.d=driver.d-4.68
+  assert.ok(driver.pair.receive(other.pair.frame(other,settings,71000,false),71000,0))
+  for(let i=0;i<24&&!driver.events.some(e=>e.type==='impact');i++)driver.tick({})
+  assert.ok(driver.events.some(e=>e.type==='impact'))
+})

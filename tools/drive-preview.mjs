@@ -9,15 +9,21 @@ import {resolve,sep,extname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {Readable} from 'node:stream'
 import {exchange} from '../server/index.js'
+import {exchangeMulti} from '../server/multiplayer.js'
 
 export const sha=s=>createHash('sha256').update(s).digest('hex')
 export const randomKey=()=>randomBytes(32).toString('base64url')
 export function previewDatabase(host=randomKey()){
   const db=new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../server/drizzle/0000_private_drive.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('../server/drizzle/0001_multi_drive.sql',import.meta.url),'utf8'))
   const DB={prepare(sql){
     const query=db.prepare(sql)
-    return {bind(...args){return {async first(){return query.get(...args)??null}}}}
+    return {bind(...args){return {
+      async first(){return query.get(...args)??null},
+      async all(){return {results:query.all(...args)}},
+      async run(){return {success:query.run(...args).changes>0}}
+    }}}
   }}
   return {db,host,env:{DB,STRADA_HOST_SHA256:sha('host/'+host)}}
 }
@@ -31,9 +37,11 @@ export async function previewDrive({port=0,root='dist',now=Date.now}={}){
     try{
       const url=new URL(req.url,origin)
       if(url.origin!==origin)throw Error('Host')
-      if(url.pathname==='/api/drive'){
+      if(url.pathname==='/api/drive'||url.pathname==='/api/drive12'){
         const data=req.method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{}
-        const result=await exchange(new Request(url,{method:req.method,headers:req.headers,...data}),env,now())
+        const request=new Request(url,{method:req.method,headers:req.headers,...data})
+        const result=url.pathname==='/api/drive12'?
+          await exchangeMulti(request,env,now()):await exchange(request,env,now())
         res.writeHead(result.status,Object.fromEntries(result.headers))
         res.end(await result.text())
         return

@@ -89,17 +89,21 @@ function advance(p,dt){
   p.yaw=wrap(p.yaw+p.rot*dt-k*deltaD)
 }
 function newPeer(){
-  return {remote:true,active:false,id:0,sign:1,d:0,l:-1.6,speed:0,sideVel:0,yaw:0,rot:0,delay:0,steer:0,brake:0,travel:0,
+  return {remote:true,remoteSeat:1,active:false,id:0,sign:1,d:0,l:-1.6,speed:0,sideVel:0,yaw:0,rot:0,delay:0,steer:0,brake:0,travel:0,
     frontWheel:0,rearWheel:0,roll:0,pitch:0,heave:0,tyreDamage:[0,0,0,0],engineDamage:0,repairs:0}
 }
 
 // Interpolate toward a moving target, not a series of stale sample positions.
 // Dynamics keep their 120 Hz clock even on 30 Hz displays or the HTTP relay.
 export class RoadPair {
-  constructor(seat,motion=1){
+  constructor(seat,motion=1,parent=null){
     this.motion=motion===2?2:1
     this.host=seat===0
     this.seat=seat
+    this.parent=parent
+    this.remoteSeat=1
+    this.peers=parent?null:new Map([[undefined,this]])
+    if(!parent)this.mesh=false
     this.life=0
     this.serial=0
     this.ack=0
@@ -111,7 +115,19 @@ export class RoadPair {
     this.safe=0
     this.suspended=false
   }
+  addPeer(seat){
+    if(!Number.isInteger(seat)||seat<0||seat>11||seat===this.seat)return null
+    const root=this.parent||this
+    let peer=root.peers.get(seat)
+    if(!peer){
+      peer=new RoadPair(root.seat,root.motion,root)
+      peer.remoteSeat=seat
+      root.peers.set(seat,peer)
+    }
+    return peer
+  }
   resetCar(){
+    if(!this.parent)for(const peer of this.peers.values())if(peer!==this)peer.resetCar()
     this.life++
     this.safe=1.05
     this.scar=null
@@ -135,7 +151,11 @@ export class RoadPair {
       hit.slipSpeed,hit.closing,hit.energyJ].map(q)
     if(reaction(row)&&railStrike(row))this.scar={row,time}
   }
-  frame(s,p,now,paused){
+  frame(s,p,now,paused,recipient){
+    if(!this.parent&&recipient!==undefined){
+      const peer=this.addPeer(recipient)
+      return peer?.frame(s,p,now,paused)||''
+    }
     const stamp=this.stamp=max(this.stamp+1,round(now))
     const id=s.carId,order=p.designs[id]
     const flags=(paused?1:0)|(s.wrecked?2:0)|(s.finished?4:0)|(s.reverseLight?8:0)|(this.safe>0?16:0)
@@ -151,7 +171,8 @@ export class RoadPair {
     if(this.motion===2)frame.push(runningState(s))
     return JSON.stringify(frame)
   }
-  receive(frame,now){
+  receive(frame,now,seat){
+    if(!this.parent&&seat!==undefined)return this.addPeer(seat)?.receive(frame,now)||false
     const p=readFrame(frame)
     if(!p||abs(now-p.stamp)>8000||p.stamp<=(this.lastStamp??0))return false
     this.lastStamp=p.stamp
@@ -161,6 +182,7 @@ export class RoadPair {
     const reset=replace||was.life!==p.life
     if(replace){this.peer.active=false;this.peer=newPeer()}
     const t=this.peer
+    t.remoteSeat=this.remoteSeat
     if(this.host){
       this.serial=max(this.serial,p.ack)
       this.pending=this.pending.filter(h=>h[0]>p.ack&&h[1]===p.life)
@@ -202,11 +224,24 @@ export class RoadPair {
     return true
   }
   get solid(){
-    return this.host&&this.peer.active&&!this.peer.paused&&!this.peer.finished&&!this.suspended&&
-      !this.target?.recovering&&this.age<.52&&this.safe<=0
+    return this.solidFor(undefined)
+  }
+  solidFor(seat){
+    const link=this.peers?.get(seat)||(!this.peers?.has(seat)&&this.peer.remoteSeat===seat?this:null)
+    if(!link||!link.peer.active||link.peer.paused||link.peer.finished||link.suspended||
+      link.target?.recovering||link.age>=.52||link.safe>0)return false
+    return this.host||this.mesh
   }
   strike(other,hit,point,normal,u,v,impulse,friction,slip,closing,energy){
-    if(!this.host||other!==this.peer||!this.target)return
+    if(!this.parent&&other){
+      const peer=this.peers.get(other.remoteSeat)
+      if(peer&&peer!==this){
+        peer.strike(other,hit,point,normal,u,v,impulse,friction,slip,closing,energy)
+        return
+      }
+    }
+    if(!this.host&&!this.parent?.mesh)return
+    if(other!==this.peer||!this.target)return
     const record=[++this.serial,this.target.life,u,v,hit.point[0],hit.point[2],hit.normal[0],hit.normal[2],
       point[0],point[2],normal[0],normal[2],impulse,friction,slip,closing,energy].map(q)
     if(!reaction(record))return
@@ -217,6 +252,13 @@ export class RoadPair {
     for(const key of ['speed','rot','sideVel','yaw','d','l'])this.target[key]=other[key]
   }
   step(s,dt){
+    if(!this.parent){
+      for(const peer of this.peers.values())peer.stepOne(s,dt)
+      return
+    }
+    this.stepOne(s,dt)
+  }
+  stepOne(s,dt){
     const t=this.peer,p=this.target
     if(!dt)return
     this.safe=max(0,this.safe-dt)

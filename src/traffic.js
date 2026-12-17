@@ -259,11 +259,11 @@ export function updateTraffic(s,dt){
   const near=s.nearby
   near.length=0
   if(s.pair){
-    const t=s.pair.peer
     s.pair.step(s,dt)
-    s.traffic[0]=t
-    s.traffic.length=1
-    if(t.active&&abs(t.d-s.d)<570)near.push(t)
+    const peers=[...s.pair.peers].filter(([seat])=>!s.pair.mesh||Number.isInteger(seat)).map(([,pair])=>pair)
+    s.traffic=peers.map(pair=>pair.peer)
+    for(const t of s.traffic)if(t.active&&abs(t.d-s.d)<570)near.push(t)
+    near.sort((a,b)=>abs(a.d-s.d)-abs(b.d-s.d))
     return
   }
   if(!s.trafficEnabled||s.racing){

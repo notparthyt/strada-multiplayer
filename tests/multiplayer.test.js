@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {exchangeMulti} from '../server/multiplayer.js'
+import {previewDatabase,randomKey,sha} from '../tools/drive-preview.mjs'
+import {newRoom,newTicket} from '../src/private-link.js'
+
+function scene(t){
+  const {db,host,env}=previewDatabase()
+  t.after(()=>db.close())
+  env.MULTIPLAYER_ORIGIN='https://pages.example'
+  let now=1800000000000
+  const code=newRoom(),room=sha('multi-room/1/'+code)
+  const key=newTicket(),setup={sector:5,sky:2,weather:3,car:1}
+  const create={code,key,room,seat:0,host,op:'create',setup}
+  const send=async(data,requestOrigin='https://api.example')=>{
+    const response=await exchangeMulti(new Request('https://api.example/api/drive12',{
+      method:'POST',headers:{'Content-Type':'application/json',Origin:requestOrigin},
+      body:JSON.stringify(data)
+    }),env,now)
+    return {status:response.status,...await response.json()}
+  }
+  return {db,env,host,code,room,key,setup,create,send,clock:()=>now,advance:ms=>now+=ms}
+}
+
+test('Twelve seats are assigned once; the thirteenth player is rejected',async t=>{
+  const {create,send,code,room,key,setup,host}=scene(t)
+  const opened=await send(create)
+  assert.equal(opened.status,200)
+  assert.deepEqual(opened.setup,setup)
+  assert.equal((await send(create)).status,200,'a retried create reuses its authenticated host seat')
+  assert.equal((await send({...create,key:newTicket()})).status,409)
+  const guests=[]
+  for(let i=1;i<=11;i++){
+    const identity={code,key:newTicket(),op:'join'}
+    const guest=await send(identity)
+    assert.equal(guest.status,200)
+    assert.equal(guest.seat,i)
+    assert.deepEqual(guest.setup,setup)
+    guests.push({...identity,room,seat:guest.seat})
+  }
+  assert.equal((await send({code,key:newTicket(),op:'join'})).error,'full')
+  const roster=await send({code,key,room,seat:0,op:'sync'})
+  assert.deepEqual(roster.members,[0,1,2,3,4,5,6,7,8,9,10,11])
+  assert.equal((await send({code:guests[0].code,key:guests[0].key,op:'join'})).seat,1,
+    'same seat credentials can retry a lost join response')
+  assert.equal((await send({...guests[0],key:newTicket(),op:'sync'})).status,403)
+  assert.equal((await send({...create,host:randomKey()})).status,403)
+  assert.equal((await send({...create,room:sha('wrong-room')})).status,400)
+  assert.ok(host)
+})
+
+test('Only active room members can start; start and encrypted peer signals are relayed',async t=>{
+  const {create,send,code,room,key,clock}=scene(t)
+  await send(create)
+  const guest={code,key:newTicket(),op:'join'}
+  const joined=await send(guest)
+  const seat={...guest,room,seat:joined.seat}
+  assert.equal((await send({...create,op:'start'})).start,clock()+4700)
+  const signal={to:seat.seat,id:newTicket(),payload:'QUJDRA=='}
+  const hostSync=await send({...create,room,op:'sync',signal})
+  assert.deepEqual(hostSync.members,[0,1])
+  const received=await send({...seat,op:'sync'})
+  assert.deepEqual(received.signals,[{fromSeat:0,id:signal.id,payload:signal.payload}])
+  assert.deepEqual((await send({...seat,op:'sync'})).signals,[])
+  assert.equal((await send({...seat,op:'start'})).status,403)
+  assert.equal((await send({...create,room,op:'close'})).status,200)
+  assert.equal((await send({...seat,op:'sync'})).status,403)
+})
+
+test('CORS is limited to the configured Pages origin and membership expires',async t=>{
+  const {create,send,code,key,room,advance}=scene(t)
+  assert.equal((await send(create,'https://attacker.example')).status,403)
+  assert.equal((await send(create)).status,200)
+  const guest={code,key:newTicket(),op:'join'}
+  const joined=await send(guest)
+  advance(46000)
+  assert.deepEqual((await send({code,key,room,seat:0,op:'sync'})).members,[0])
+  assert.equal((await send({...guest,op:'join'})).seat,1)
+  assert.equal((await send({...guest,room,seat:joined.seat,op:'sync'},'https://attacker.example')).status,403)
+})
+
+test('Expired invitations are inaccessible and their room records are removed',async t=>{
+  const {db,create,send,code,key,room,advance}=scene(t)
+  await send(create)
+  advance(16*60*1000)
+  assert.equal((await send({code,key,room,seat:0,op:'sync'})).status,403)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM multi_drive').get().n,0)
+})
+
+test('Request validation rejects invalid seats, signals, setup and oversized bodies',async t=>{
+  const {create,send,code,room,key}=scene(t)
+  assert.equal((await send({...create,setup:{sector:9,sky:0,weather:0,car:0}})).status,400)
+  await send(create)
+  const guest={code,key:newTicket(),op:'join'}
+  const joined=await send(guest)
+  const seat={...guest,room,seat:joined.seat}
+  for(const signal of [
+    {to:1,id:newTicket(),payload:'not base64!'},
+    {to:12,id:newTicket(),payload:'QUJD'},
+    {to:2,id:newTicket(),payload:'QUJD'},
+    {to:0,id:'bad',payload:'QUJD'},
+    {to:0,id:newTicket(),payload:'A'.repeat(10000)}
+  ])assert.equal((await send({...seat,op:'sync',signal})).status,400)
+  assert.equal((await send({...seat,seat:12,op:'sync'})).status,400)
+})
