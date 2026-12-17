@@ -184,7 +184,7 @@ export class Menu {
     const event=s.racing||s.competing
     const labelsMap={lobby:'Multiplayer',duoFinish:s.pair?.race?'Race finish':'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
-    const car=lineup[s.carId]
+    const car=selectorLineup[p.variant]||lineup[s.carId]
     const mark=this.app.journey.option(s)
     const bookmark=mark?row('bookmark','Saved drive','pin',km(mark/1000)):''
     const times=s.sectorTimes.length?row('splits','Sector times','flag'):''
@@ -484,7 +484,13 @@ export class Menu {
       const id=Number(name.slice(4))
       this.busy=true
       const selected=selectorLineup[id],base=selected?.base??id
-      try{await app.select(base);this.index=id;this.build()}finally{this.busy=false}
+      try{
+        p.variant=id
+        await app.select(base)
+        this.index=id
+        app.save()
+        this.build()
+      }finally{this.busy=false}
       return
     }
     if(name==='factory'||name==='repaint'||name.startsWith('order-')){
