@@ -8,7 +8,7 @@ import {interiorFirst,limitView,photoCount,photoLabels,photoView} from './photo-
 import {OrbitGesture} from './orbit.js'
 import {lookouts} from './lookouts.js'
 import {sections,LENGTH,STAGE,bridges,tunnels,altitude,clamp,timeStr,finishName} from './route.js'
-import {lineup,colours} from './motor.js'
+import {lineup,selectorLineup,colours} from './motor.js'
 import {designOptions,designFor,raceNumbers} from './livery.js'
 import {weatherNames} from './climate.js'
 import {tracks} from './audio.js'
@@ -250,7 +250,7 @@ export class Menu {
       body='<div class="stack"><div class="kicker">Verona &nbsp; / &nbsp; '+car.year+'</div><div class="subhead">'+car.name+'</div><div class="detail">'+car.type+'</div>'+
        stats([['Power',car.power+' hp'],['Curb weight',car.weight.toLocaleString('en-US')+' kg'],['Top speed',Math.round(car.speed*(p.imperial?.621371:1))+(p.imperial?' mph':' km/h')]])+
        '<div class="kicker">'+colours[paint][0]+'</div><div class="swatches">'+colours.map(([label,hex],i)=>'<button data-action="paint-'+i+'" aria-label="'+label+'" title="'+label+'" class="swatch '+(i===paint?'on':'')+'" style="--color:'+hex+'"></button>').join('')+'</div>'+
-       lineup.map((v,i)=>row('car-'+i,v.name,'#0'+(i+1),s.carId===i?icon('check'):'')).join('')+
+       selectorLineup.map((v,i)=>row('car-'+i,v.name,'#0'+(i+1),(v.base??i)===s.carId?icon('check'):'')).join('')+
        row('workshop','Customise','tune',icon('arrow',15))+'</div>'
       footer=hints(['decrease','Paint','←'],['increase','Paint','→'],['front','Rotate','C'],['back','Done','Esc'])
     }
@@ -483,7 +483,8 @@ export class Menu {
     if(name.startsWith('car-')){
       const id=Number(name.slice(4))
       this.busy=true
-      try{await app.select(id);this.index=id;this.build()}finally{this.busy=false}
+      const selected=selectorLineup[id],base=selected?.base??id
+      try{await app.select(base);this.index=id;this.build()}finally{this.busy=false}
       return
     }
     if(name==='factory'||name==='repaint'||name.startsWith('order-')){

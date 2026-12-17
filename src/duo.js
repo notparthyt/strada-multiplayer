@@ -360,7 +360,7 @@ export class Duo{
       this.busy=true
       if($('driveCode'))this.code=normalizeCode($('driveCode').value)
       this.refresh(true)
-      try{await a.select((a.state.carId+step+3)%3)}catch{this.notice='Car unavailable. Try again.'}
+      try{await a.select((a.state.carId+step+lineup.length)%lineup.length)}catch{this.notice='Car unavailable. Try again.'}
       finally{this.busy=false}
     }
     if(name==='remember'){

@@ -16,6 +16,12 @@ export const lineup = [
   {name:'Falco R', year:'2026', type:'Naturally aspirated V10', power:702, weight:1430, speed:335, grip:1.16, edge:1.04, tint:1},
   {name:'Strale 82', year:'1982', type:'Turbocharged V6', power:362, weight:1150, speed:278, grip:.98, edge:.955, tint:3},
 ]
+export const selectorLineup=[
+  lineup[0],lineup[1],lineup[2],
+  {...lineup[0],name:'Corsa GT',year:'2026',power:548,weight:1485,speed:312,grip:1.11,tint:7,base:0},
+  {...lineup[1],name:'Falco XX',year:'2026',power:735,weight:1405,speed:342,grip:1.19,tint:8,base:1},
+  {...lineup[2],name:'Strale Sprint',year:'1984',power:390,weight:1125,speed:286,grip:1.01,tint:13,base:2},
+]
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],
   ['Porcelain','#d6d3cc'],['Midnight','#15191f'],['Riviera','#184e8a'],['Barolo','#6f1223'],
