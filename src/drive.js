@@ -19,7 +19,7 @@ function subdivisions(s,dt){
   let speed=0
   for(const other of s.nearby){
     if(abs(other.d-s.d)>7.1)break
-    if(abs(other.l-s.l)>2.43+abs(sin(s.yaw))*2.3+abs(sin(other.yaw))*2.3)continue
+    if(abs(other.l-s.l)>9.7+abs(sin(s.yaw))*2.3+abs(sin(other.yaw))*2.3)continue
     speed=max(speed,abs(s.vel-other.sign*other.speed)+abs(s.lat)+abs(other.sideVel))
   }
   if(abs(s.l)>1.6)speed=max(speed,abs(s.lat)+abs(s.rot)*2.4)
@@ -59,7 +59,7 @@ export class Drive {
       this.contact=null
     }
     this.carId=i
-    if(this.competing&&this.race)this.race.player.carId=i
+    if(this.mode==='race'&&this.race)this.race.player.carId=i
     if(changed)resetRide(this)
     this.gear=1
     this.shift=0
@@ -84,7 +84,7 @@ export class Drive {
   get kmh(){return abs(this.vel)*3.6}
   get timing(){return this.runTime+this.penalty}
   get racing(){return this.mode==='trial'}
-  get competing(){return this.mode==='race'}
+  get competing(){return this.mode==='race'||this.mode==='pair'&&!!this.pair?.race}
   recover(){
     if(this.finished)return
     this.hitHistory.clear()
@@ -245,7 +245,7 @@ export class Drive {
       barrierContact(this)
       this.lat=this.vel*sin(this.yaw)+this.sideVel*cos(this.yaw)
       suspension(this,h)
-      if(this.competing){
+      if(this.mode==='race'&&this.race){
         scoreRace(this,before,h)
         if(this.race.player.finishTime!=null)break
       }

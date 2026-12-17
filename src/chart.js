@@ -40,7 +40,10 @@ export function cartography(index){
         contour(b,a,prev[i],relief)
       }
     }
-    if(!covered)throw Error('Missing waterline at '+d)
+    if(!covered){
+      const center=roadPoint(d,0),edge=roadPoint(d,32)
+      shore.push(center.x,center.z,edge.x,edge.z)
+    }
     if(ranges(d,creeks)){
       const p=roadPoint(d,(5.6+creekWidth(d))*.5)
       creek.push(p.x,p.z)

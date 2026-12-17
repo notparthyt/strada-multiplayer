@@ -1,6 +1,6 @@
 // Passo Sera route survey. Distances are even so each fixture belongs to
 // exactly one road strip, including at a streaming boundary.
-import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp} from './route.js'
+import {LENGTH,STAGE,roadPoint,curve,heading,bridges,towns,tunnels,altitude,terrainHeight,ranges,clamp,isCircuitWorld} from './route.js'
 import {socketHeight} from './verge-ground.js'
 import {shortRun,tunnelCell} from './sign-layout.js'
 
@@ -152,7 +152,7 @@ function survey(){
   }
 }
 survey()
-export const signAt=d=>stations.get(d)
+export const signAt=d=>isCircuitWorld()?undefined:stations.get(d)
 export const roadSigns=Array.from(stations.values()).sort((a,b)=>a.d-b.d)
 // Sweep the clear sight line from the approach lane out to the furthest
 // edge of the foil. The road can curl into the chord on the inside of a bend.

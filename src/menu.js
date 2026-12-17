@@ -28,10 +28,11 @@ const labels={
 function drawRoute(s,imperial,bookmark){
   const c=$('routeMap').getContext('2d')
   const W=932,H=224
+  const length=LENGTH
   c.clearRect(0,0,W,H)
   const points=[]
   for(let i=0;i<=480;i++){
-    const d=i*50
+    const d=i*length/480
     points.push([23+i/480*(W-46),156-.343*altitude(d)])
   }
   c.save()
@@ -50,11 +51,11 @@ function drawRoute(s,imperial,bookmark){
   // and abutment stations of the actual road meshes.
   for(const [list,tint] of [[bridges,'#84d5eaad'],[tunnels,'#dadfda7a']]){
     c.fillStyle=tint
-    for(const [a,b] of list)c.fillRect(23+a*(W-46)/LENGTH,171,(b-a)*(W-46)/LENGTH,6)
+    for(const [a,b] of list)c.fillRect(23+a*(W-46)/length,171,(b-a)*(W-46)/length,6)
   }
   c.lineJoin='round'
   c.lineWidth=5.1
-  const p=Math.round(480*s.d/LENGTH)
+  const p=Math.round(480*s.d/length)
   for(const [color,arr] of [['#fff9',points],['#ffb512',points.slice(0,p+1)]]){
     c.strokeStyle=color;c.beginPath();arr.forEach(([x,y])=>c.lineTo(x,y));c.stroke()
   }
@@ -64,7 +65,7 @@ function drawRoute(s,imperial,bookmark){
     c.font='21px Bahnschrift,Arial';c.textAlign='center';c.fillText(imperial?(4*j*.621371).toFixed(j===0?0:1):String(4*j),x,214)
   }
   if(bookmark){
-    const [x,y]=points[Math.round(480*bookmark/LENGTH)]
+    const [x,y]=points[Math.round(480*bookmark/length)]
     c.strokeStyle='#81f3e7';c.lineWidth=4
     c.beginPath();c.moveTo(x,y-12);c.lineTo(x+12,y);c.lineTo(x,y+12);c.lineTo(x-12,y);c.closePath();c.stroke()
   }
@@ -181,7 +182,7 @@ export class Menu {
   build(){
     const {state:s,prefs:p}=this.app
     const event=s.racing||s.competing
-    const labelsMap={lobby:'Multiplayer',duoFinish:'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
+    const labelsMap={lobby:'Multiplayer',duoFinish:s.pair?.race?'Race finish':'Punta Stella',exitPair:'End drive?',pause:'Pause',race:'Road race',standings:'Standings',endRace:'Leave race',settings:'Settings',garage:'Garage',workshop:'Design',controls:'Controls',route:'The route',lookouts:'Scenic starts',viewpoint:'Travel',trial:'Time trial',finish:'Finish',splits:'Sector times',restart:'Restart',endTrial:'Leave trial',travel:'Travel',bookmark:'Continue'}
     const km=km=>(km*(p.imperial?.621371:1)).toFixed(1)+(p.imperial?' mi':' km')
     const car=lineup[s.carId]
     const mark=this.app.journey.option(s)
@@ -200,6 +201,7 @@ export class Menu {
       if(s.pair){
         const t=this.app.duo.partner()
         body='<nav>'+row('resume','Resume','resume')+
+          (s.pair.race?row('standings','Race standings','chequers',s.race.place+' / '+s.race.total):'')+
           (t?.active?row('duo-regroup','Regroup','duo'): '')+
           (this.app.duo.link?.host?row('duo-lobby','Back to multiplayer lobby','duo'):'')+
           row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+
@@ -218,7 +220,9 @@ export class Menu {
     }
     if(this.page==='duoFinish'||this.page==='exitPair'){
       const done=this.page==='duoFinish'
-      body='<div class="stack"><p class="driveNote">'+(done?'You reached the lighthouse. Stay connected while the other car finishes, or end the drive for both cars.':'Both drivers will return to solo mode.')+'</p>'+
+      const race=!!s.pair?.race
+      body='<div class="stack"><p class="driveNote">'+(done?(race?'You finished '+s.race.place+' of '+s.race.total+'. Stay connected while the other drivers finish.':'You reached the lighthouse. Stay connected while the other car finishes, or end the drive for both cars.'):'Both drivers will return to solo mode.')+'</p>'+
+        (done&&race?'<div class="subhead">'+timeStr(s.race.elapsed)+'</div>'+raceTable(s,p):'')+
         (done?'':row('resume','Keep driving','resume'))+row('duo-leave','End for both','close')+'</div>'
       footer=done?'':backHint
     }
@@ -285,7 +289,7 @@ export class Menu {
       footer=backHint
     }
     if(this.page==='standings'){
-      body='<div class="stack"><div class="kicker">'+difficultyNames[s.race.difficulty]+' &nbsp; / &nbsp; '+km(24)+'</div><div class="subhead">'+(s.finished?raceResult(s):timeStr(s.timing))+'</div>'+
+      body='<div class="stack"><div class="kicker">'+(s.pair?.race?'Multiplayer race':difficultyNames[s.race.difficulty])+' &nbsp; / &nbsp; '+km((LENGTH-s.entry)/1000)+'</div><div class="subhead">'+(s.finished?raceResult(s):timeStr(s.pair?.race?s.race.elapsed:s.timing))+'</div>'+
         raceTable(s,p)+row('back','Back','left')+'</div>'
       footer=backHint
     }
@@ -313,7 +317,7 @@ export class Menu {
     if(this.page==='finish'&&s.competing){
       const h=s.race.place===1?'Winner':s.race.place+' of '+s.race.total
       labelsMap.finish=h
-      body='<div class="stack"><div class="kicker">'+difficultyNames[s.race.difficulty]+' &nbsp; / &nbsp; '+finishName+' &nbsp; / &nbsp; '+km(24)+'</div>'+
+      body='<div class="stack"><div class="kicker">'+(s.pair?.race?'Multiplayer race':difficultyNames[s.race.difficulty])+' &nbsp; / &nbsp; '+finishName+' &nbsp; / &nbsp; '+km(24)+'</div>'+
         '<div class="subhead">'+timeStr(s.timing)+(s.race.place>1?' &nbsp; <small>+'+s.race.leaderGapTime.toFixed(3)+' s</small>':'')+'</div>'+
         raceTable(s,p)+row('restartNow','Race again','restart')+times+row('freeNow','Free drive','road')+row('photo','Photo mode','photo')+'</div>'
       footer=hints(['select','Select','Enter'])
@@ -416,7 +420,7 @@ export class Menu {
         this.act('paint-'+((p.paints[s.carId]+colours.length+(right?1:-1))%colours.length))
       }else if(this.page==='photo'){
         this.orbit.azimuth+=right?.139:-.139;limitView(this.orbit);app.invalidate()
-      }else if(this.page==='lobby'&&['duo-car','duo-sector'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
+      }      else if(this.page==='lobby'&&['duo-car','duo-sector','duo-race'].includes(this.items[this.index]?.dataset.action))this.act('select',right?1:-1)
       else if(this.page==='settings'||this.page==='workshop'&&this.items[this.index]?.dataset.action!=='factory')this.act('select',right?1:-1)
       else if(this.page==='trial')this.act('set-rival',right?1:-1)
       else if(this.page==='race')this.act('set-difficulty',right?1:-1)

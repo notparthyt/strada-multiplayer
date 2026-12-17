@@ -3,7 +3,7 @@ import {tyreMessage} from './casing.js'
 import {touchLayout,setTouch} from './touch.js'
 import {Chart} from './chart.js'
 import {timeToRepair} from './incident.js'
-import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr} from './route.js'
+import {clamp,sections,stageAt,STAGE,LENGTH,finishName,timeStr,isCircuitWorld,circuitLength,activeWorldName} from './route.js'
 import {outlinedSpeed,dial,startAngle,sweep} from './instruments.js'
 import {compass} from './navigation.js'
 export {dial}
@@ -111,14 +111,19 @@ export class HUD{
     if(this.showTime&&now>this.showTime){$('now').classList.remove('in');this.showTime=0}
   }
   update(s,now,fps){
-    const section=stageAt(s.d)
-    const dest=Math.min(LENGTH,(section+1)*STAGE)
+    const circuit=isCircuitWorld()
+    const section=circuit?0:stageAt(s.d)
+    const dest=circuit?circuitLength():Math.min(LENGTH,(section+1)*STAGE)
     const v=s.kmh*(this.imperial?.621371:1)
     const racing=s.competing&&s.race
     if(this.current!==section||this.mode!==s.mode){
       this.current=section;this.mode=s.mode
-      text($('place'),sections[section].name)
-      text($('next'),sections[section+1]?.name||finishName)
+      text($('place'),circuit?activeWorldName():sections[section].name)
+      if(circuit){
+        const length=circuitLength()
+        const lap=Number.isFinite(s.d)&&length>0?Math.min(3,Math.floor(s.d/length)+1):1
+        text($('next'),'Lap '+lap+' / 3')
+      }else text($('next'),sections[section+1]?.name||finishName)
       $('timer').hidden=!(s.racing||racing)
       $('standing').hidden=!racing
       text($('discipline'),racing?'Road race':'Time trial')
@@ -140,7 +145,7 @@ export class HUD{
       if(!$('fps').hidden)text($('fps'),fps>0?Math.round(fps)+' FPS':'— FPS')
     }
     if(racing){
-      text($('chrono'),timeStr(s.timing))
+      text($('chrono'),timeStr(s.pair?.race?racing.elapsed:s.timing))
       const first=racing.place===1,gap=first?racing.behind:racing.ahead
       text($('rank'),String(racing.place))
       text($('field'),'/ '+racing.total)

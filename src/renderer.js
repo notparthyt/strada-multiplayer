@@ -84,6 +84,11 @@ export class Renderer {
     this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference,alpha:false,stencil:false})
     this.r.info.autoReset=false
     this.r.setClearColor(0x89949e)
+    this.r.outputColorSpace=T.SRGBColorSpace
+    this.r.toneMapping=T.ACESFilmicToneMapping
+    this.r.toneMappingExposure=1.08
+    this.r.shadowMap.enabled=true
+    this.r.shadowMap.type=T.PCFSoftShadowMap
     this.scene=new T.Scene()
     // Transform dynamic objects once, then reuse the results for every
     // shadow, paint, glass and asphalt pass in the same frame.
@@ -97,6 +102,10 @@ export class Renderer {
     this.camera.layers.enable(6)
     this.camera.layers.enable(7)
     this.camera.layers.enable(9) // Opaque foreground depth, main camera only
+    this.ambient=new T.HemisphereLight(0xdcecff,0x4b4438,1.65)
+    this.key=new T.DirectionalLight(0xfff1d2,2.15)
+    this.key.position.set(-180,260,-120)
+    this.scene.add(this.ambient,this.key)
     this.stage=new T.Group()
     this.scene.add(this.stage)
     this.chunks=new Map()
@@ -464,8 +473,10 @@ export class Renderer {
       this.look.position(cam,s,this.car.position,this.camIndex)
     }else{
       const look=this.camIndex>=2
-      const lead=heading(d+12+speed*8)-a
-      const rot=a+(s.camYaw??s.yaw??0)*(look?.87:.42)
+      const leadAngle=heading(d+12+speed*8)
+      const lead=Math.atan2(Math.sin(leadAngle-a),Math.cos(leadAngle-a))
+      const yaw=Math.atan2(Math.sin(s.camYaw??s.yaw??0),Math.cos(s.camYaw??s.yaw??0))
+      const rot=a+yaw*(look?.87:.42)
       const z=v.z+(look?0:(relAspect-1)*1.13+speed*.28)
       const y=v.y+(!look?(relAspect-1)*.52:0)
       const da=rot+(look?.04:.196)*lead

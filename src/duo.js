@@ -33,6 +33,7 @@ export class Duo{
     this.online=!staging&&/^https?:$/.test(location.protocol)&&
       (!location.hostname.endsWith('github.io')||!!import.meta.env?.VITE_MULTIPLAYER_API)
     this.sector=0
+    this.raceMode=false
     this.notice=''
     this.code=''
     this.host=''
@@ -66,7 +67,11 @@ export class Duo{
   }
   get active(){return !!this.app.state.pair}
   get setup(){return this.link?.setup}
-  get invitation(){return location.origin+location.pathname+'#join='+this.link.code}
+  get invitation(){
+    const url=new URL(location.href)
+    url.hash=''
+    return url.href+'#join='+this.link.code
+  }
   get waiting(){return !!this.link&&!this.link.start}
   get startDelay(){return this.link?.start?this.link.start-this.link.clock:0}
   partner(){
@@ -120,7 +125,9 @@ export class Duo{
     })
     this.refresh()
     try{
-      await l.begin(op,op==='create'?{host:this.host,replace,setup:{sector:this.sector,weather:p.weather,sky:p.sky,car:p.car}}:{})
+      await l.begin(op,op==='create'?{host:this.host,replace,setup:{
+        sector:this.sector,weather:p.weather,sky:p.sky,car:p.car,race:this.raceMode
+      }}:{})
       if(this.link!==l)return
       this.replace=false
       this.resume=l.identity
@@ -146,6 +153,7 @@ export class Duo{
   }
   enter(row){
     const a=this.app,s=a.state,l=this.link
+    this.raceMode=!!row.setup.race
     const prev=restorePosition(row.mine,this.resume,l)
     const station=prev?clamp(prev.d,0,LENGTH-10):row.setup.sector*STAGE
     s.pair=new RoadPair(l.seat)
@@ -154,14 +162,18 @@ export class Duo{
     if(prev)s.pair.resume(prev)
     if(!a.menu.page)a.clearInput()
     a.restart(station,'pair')
+    s.pair.race=!!row.setup.race
     if(prev){
       s.d=clamp(prev.d,0,LENGTH-10)
-      s.l=clamp(prev.l,-2.85,2.85)
+      s.l=clamp(prev.l,-8.8,8.8)
     }else{
       s.d=clamp(station+Math.floor(l.seat/3)*7,0,LENGTH-10)
       s.l=[-2,0,2][l.seat%3]
     }
     this.locked=true
+    this.finishTimes=new Map()
+    this.raceOrderKey=''
+    this.updateRace()
     this.code=''
     this.notice=''
     this.tickGate()
@@ -169,6 +181,7 @@ export class Duo{
   }
   returnToLobby(){
     const a=this.app,s=a.state
+    this.raceMode=!!this.link?.setup?.race
     this.locked=false
     this.code=''
     this.notice=''
@@ -181,6 +194,7 @@ export class Duo{
     if(!s.pair||!this.link)return
     s.pair.suspended=!!a.menu.page||document.hidden
     const delay=this.startDelay
+    if(s.pair.race&&delay<=0)s.started=true
     const connected=[...s.pair.peers.values()].some(peer=>peer.peer.active)
     const awaiting=!connected&&delay> -1700
     const value=delay>0?delay>3030?'Ready':String(Math.ceil(delay/1000)):awaiting?'Connecting':delay> -850?'Go':''
@@ -198,8 +212,47 @@ export class Duo{
       a.last=0
       a.invalidate()
     }
+    this.updateRace()
     if(!a.menu.page&&this.wasPaused)s.pair.safe=Math.max(s.pair.safe,.68)
     this.wasPaused=!!a.menu.page
+  }
+  updateRace(){
+    const a=this.app,s=a.state,l=this.link
+    if(!s.pair?.race||!l?.start)return
+    const elapsed=Math.max(0,(l.clock-l.start)/1000)
+    if(s.finished&&!this.finishTimes.has(l.seat))this.finishTimes.set(l.seat,elapsed)
+    const rows=l.members.map(seat=>{
+      if(seat===l.seat)return {
+        seat,name:'You',player:true,carId:s.carId,tint:a.prefs.paints[s.carId],d:s.d,
+        finished:s.finished,finishTime:this.finishTimes.get(seat)??null
+      }
+      const peer=s.pair.peers.get(seat)?.peer
+      const start=l.setup.sector*STAGE+Math.floor(seat/3)*7
+      if(peer?.finished&&!this.finishTimes.has(seat))this.finishTimes.set(seat,elapsed)
+      return {
+        seat,name:'Driver '+(seat+1),carId:peer?.id??0,tint:peer?.tint??0,
+        d:peer?.active?peer.d:start,finished:!!peer?.finished,
+        finishTime:this.finishTimes.get(seat)??null
+      }
+    })
+    rows.sort((x,y)=>{
+      if(x.finished!==y.finished)return x.finished?-1:1
+      if(x.finished)return x.finishTime-y.finishTime
+      return y.d-x.d||x.seat-y.seat
+    })
+    const place=rows.findIndex(row=>row.seat===l.seat)+1
+    const leader=rows[0]
+    s.race={
+      order:rows,place,total:rows.length,difficulty:0,elapsed,
+      ahead:place===1?0:Math.max(0,rows[place-2].d-s.d),
+      behind:place===1?Math.max(0,s.d-rows[1]?.d):null,
+      leaderGapTime:place===1?0:Math.max(0,elapsed-(leader.finishTime??elapsed))
+    }
+    const key=rows.map((row,index)=>row.seat+':'+index+':'+Number(row.finished)).join(',')
+    if(key!==this.raceOrderKey){
+      this.raceOrderKey=key
+      if(['standings','duoFinish'].includes(a.menu.page))a.menu.build()
+    }
   }
   status(){
     const a=this.app,s=a.state,l=this.link
@@ -302,6 +355,7 @@ export class Duo{
     }
     if(l)return
     if(name==='sector')this.sector=(this.sector+step+sections.length)%sections.length
+    if(name==='race')this.raceMode=!this.raceMode
     if(name==='car'){
       this.busy=true
       if($('driveCode'))this.code=normalizeCode($('driveCode').value)
@@ -338,10 +392,10 @@ export class Duo{
         body='<div class="inviteBlock">'+scanCode(this.invitation)+'<div><span class="driveTag">Invitation code</span>'+
           '<strong class="roomCode">'+roomText(l.code)+'</strong><p class="driveNote">'+location+' · '+l.members.length+' / 12 drivers · <span id="expiry"></span> left</p></div></div>'+
           row('copy','Copy invite link','duoCopy',true)+(navigator.share?row('share','Share invitation','duoShare'):'')+
-          (l.members.length>1?row('admit','Start together','resume',true):'<p class="driveNote">Waiting for drivers to join. Share the code or invite link.</p>')+
+          (l.members.length>1?row('admit',l.setup.race?'Start race':'Start together','resume',true):'<p class="driveNote">Waiting for drivers to join. Share the code or invite link.</p>')+
           (this.showUrl?'<input id="inviteUrl" readonly aria-label="Invitation link">':'')
       }else{
-        body='<p class="driveLead">Waiting for the host to start</p><p class="driveNote">'+location+
+        body='<p class="driveLead">Waiting for the host to start'+(l.setup.race?' the race':'')+'</p><p class="driveNote">'+location+
           ' · '+l.members.length+' / 12 drivers</p>'
       }
       if(l.failures)body+='<p class="driveNote">Reconnecting…</p>'
@@ -354,10 +408,11 @@ export class Duo{
         '<p class="driveNote">'+(this.host?'Enter a host’s code or open an invite link.':'To host from this device, open your private host launcher first. Then choose Host multiplayer.')+' Up to 12 drivers can join the same route.</p>'
     }else{
       body=(this.replace?row('replace','Replace open drive','restart',true):row('create','Host a drive','duo',true))+
-        adjust('duo-sector','Start',sections[this.sector].name,'pin')+car+
+        adjust('duo-sector','Start',sections[this.sector].name,'pin')+
+        adjust('duo-race','Mode',this.raceMode?'Point-to-point race':'Free drive','flag')+car+
         row('remember',this.saved?'Saved on this device':'Remember this device',this.saved?'check':'duoKey')+
         '<div class="extraDuo">'+row('switch','Join with code','duoCopy')+row('forget',this.confirmForget?'Forget now':'Forget host pass','close')+'</div>'+
-        '<p class="driveNote">Private peer-to-peer drive for up to 12 cars. Every driver shares the selected route, weather and light.</p>'
+        '<p class="driveNote">Private peer-to-peer drive for up to 12 cars. Every driver shares the selected route, race format, weather and light.</p>'
     }
     if(this.notice)body='<p class="driveMessage" role="status">'+this.notice+'</p>'+body
     return '<div class="stack lobbyBody">'+body+'</div>'

@@ -74,21 +74,19 @@ test('Flight envelopes clear the road, the hillside and the gondola line',()=>{
           batch.getMatrixAt(i,matrix)
           p.setFromMatrixPosition(matrix)
           minLift=Math.min(minLift,extent.distanceToPoint(v.copy(p).applyMatrix4(inverse)))
-          let lo=d-430,hi=d+430
-          for(let k=0;k<15;k++){
-            const mid=(lo+hi)*.5
-            if(roadPoint(mid,0,0,temp).z>p.z)lo=mid
-            else hi=mid
+          let k=d,best=Infinity
+          for(let q=Math.max(0,d-430);q<=Math.min(24000,d+430);q+=10){
+            const r=roadPoint(q,0,0,temp),distance=(p.x-r.x)**2+(p.z-r.z)**2
+            if(distance<best){best=distance;k=q}
           }
-          let k=lo
-          for(let j=0;j<6;j++){
-            const dx=p.x-roadPoint(k,0,0,temp).x
-            const l=Math.max(-32,Math.min(32,dx/Math.cos(heading(k))))
-            k+=(temp.z+l*Math.sin(heading(k))-p.z)/Math.cos(heading(k))
+          for(let q=Math.max(0,k-10);q<=Math.min(24000,k+10);q++){
+            const r=roadPoint(q,0,0,temp),distance=(p.x-r.x)**2+(p.z-r.z)**2
+            if(distance<best){best=distance;k=q}
           }
-          const dx=p.x-roadPoint(k,0,0,temp).x,cs=Math.cos(heading(k))
-          const l=dx<-32*cs?dx+32*cs-32:dx/cs
-          minRoad=Math.min(minRoad,-l)
+          const center=roadPoint(k,0,0,temp),a=heading(k),dx=p.x-center.x,dz=p.z-center.z
+          const l=dx*Math.cos(a)+dz*Math.sin(a)
+          const vertical=p.y-roadPoint(k,l,0,temp).y
+          minRoad=Math.min(minRoad,Math.max(Math.abs(l),vertical*14/11))
           minEarth=Math.min(minEarth,p.y-terrainHeight(k,l))
           seen++
         }

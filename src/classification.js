@@ -28,6 +28,8 @@ export function raceTable(s,p){
 }
 export function raceResult(s){
   const r=s.race
-  const pos=['Victory','2nd place','3rd place','4th place','5th place','6th place'][r.place-1]
-  return '<span class="raceResult">'+pos+'</span> &nbsp; '+timeStr(s.timing)
+  const place=r.place
+  const suffix=place%100>10&&place%100<14?'th':place%10===1?'st':place%10===2?'nd':place%10===3?'rd':'th'
+  const pos=place===1?'Victory':place+suffix+' place'
+  return '<span class="raceResult">'+pos+'</span> &nbsp; '+timeStr(s.pair?.race?r.elapsed:s.timing)
 }

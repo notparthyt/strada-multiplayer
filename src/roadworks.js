@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight} from './route.js'
+import {bank,bridges,heading,RAIL,ranges,roadPoint,terrainHeight,extraLaneWidth} from './route.js'
 import {signAt} from './sign-sites.js'
 import {roadHardware,metalTones} from './road-hardware.js'
 import {drainAt,drainLane,studAt,buttonLane} from './road-detail.js'
@@ -47,17 +47,18 @@ function stamp(b,name,d,l,side=1,direction=1,lift=0,flush=false){
   }
 }
 export function railEye(b,d,s){
-  stamp(b,'cat',d,s*(RAIL+.061),s)
+  stamp(b,'cat',d,s*(RAIL+extraLaneWidth(d,s)+.061),s)
 }
 export function railEnds(b,d,s,kind){
   const end=(at,dir)=>{
+    const offset=extraLaneWidth(at,s)
     if(kind===1){
-      stamp(b,'terminal',at,s*RAIL,s,dir)
-      if(dir===1||at%4!==0)stamp(b,'brace',at,s*RAIL,s)
+      stamp(b,'terminal',at,s*(RAIL+offset),s,dir)
+      if(dir===1||at%4!==0)stamp(b,'brace',at,s*(RAIL+offset),s)
     }else{
       // The wooden end board faces the opening and surrounds the last
       // 48 mm of split timber. At a start it replaces the first post.
-      stamp(b,'timber',at,4.675,1,-dir)
+      stamp(b,'timber',at,4.675+offset,1,-dir)
     }
   }
   if(railKind(d-2,s)!==kind)end(d,-1)

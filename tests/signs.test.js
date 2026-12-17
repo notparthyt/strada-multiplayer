@@ -110,7 +110,7 @@ test('Rear clamps stay within each plate silhouette on a 30 degree approach',()=
 })
 
 test('The alpine pole on the inside of a switchback leaves the warning visible',()=>{
-  const d=17314
+  const d=17552
   const b=new Batch()
   markers(b,d)
   assert(b.pos.length>0)

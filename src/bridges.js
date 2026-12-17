@@ -1,5 +1,5 @@
-// I ponti del Passo Sera. All eleven spans are authored against the same
-// elevation, heading and bank survey as the drive. See art/Viaducts.blend.
+// I ponti del Passo Sera. All eleven spans share the road's local survey.
+// See art/Viaducts.blend.
 import * as T from 'three'
 import {binary} from './asset.js'
 import {materialImage} from './surface-images.js'
@@ -273,6 +273,7 @@ export function readSurvey(buffer,material){
     const row=rows.find(item=>item.a===a&&item.b===b)
     if(!row)throw Error('Bridge survey does not match route')
     const center=new T.Vector3().fromArray(new Float32Array(buffer,offset+8,3))
+    const station=(a+b)*.5
     const geo=new T.BufferGeometry()
     const min=new T.Vector3().fromArray(new Float32Array(buffer,offset+20,3))
     const max=new T.Vector3().fromArray(new Float32Array(buffer,offset+32,3))
@@ -294,7 +295,8 @@ export function readSurvey(buffer,material){
     geo.setAttribute('packedNormal',new T.BufferAttribute(normal,4))
     geo.setAttribute('finish',new T.BufferAttribute(colour,4,true))
     const mesh=new T.Mesh(geo,material)
-    mesh.position.copy(center)
+    // Keep each authored block aligned when route bends move its approach.
+    mesh.position.copy(roadPoint(station))
     mesh.updateMatrix()
     mesh.matrixAutoUpdate=false
     mesh.name='Bridge '+a+' / '+(row.span.children.length+1)

@@ -459,6 +459,9 @@ export class Strada {
 
 async function start(){
   const release=showPlates(loader)
-  try{const app=new Strada();await app.prepare()}finally{release()}
+  try{
+    const app=new Strada()
+    await app.prepare()
+  }finally{release()}
 }
 export function launch(){return start().catch(fatal)}

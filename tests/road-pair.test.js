@@ -116,8 +116,11 @@ test('A paused or recently repaired second car cannot cause a phantom impact',()
 test('Malformed and out of bounds motion inputs never reach the dynamics solver',()=>{
   const good=send(player(0,0),100000)
   assert.ok(readFrame(good))
+  const shortcut=player(0,0)
+  shortcut.l=8.2
+  assert.equal(readFrame(send(shortcut,100100)).l,8.2)
   for(const sample of [null,'','{}','[]','"<svg>"','A'.repeat(9999),'[Infinity]'])assert.equal(readFrame(sample),null)
-  for(const [i,v] of [[2,13],[3,-1],[7,25000],[8,60],[9,880],[9,null],[10,'bad'],[11,7],[20,1.3],[25,[[1]]]]){
+  for(const [i,v] of [[2,13],[3,-1],[7,25000],[8,8.81],[9,880],[9,null],[10,'bad'],[11,7],[20,1.3],[25,[[1]]]]){
     const row=JSON.parse(good)
     row[i]=v
     assert.equal(readFrame(JSON.stringify(row)),null)

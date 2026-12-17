@@ -17,7 +17,8 @@ async function digest(key){
   return t
 }
 function validSetup(s){
-  return !!s&&allowed(s.sector,6)&&allowed(s.sky,3)&&allowed(s.weather,4)&&allowed(s.car,3)
+  return !!s&&allowed(s.sector,6)&&allowed(s.sky,3)&&allowed(s.weather,4)&&allowed(s.car,3)&&
+    (s.race===undefined||typeof s.race==='boolean')
 }
 const json=(obj,status=200,origin='',extra={})=>new Response(JSON.stringify(obj),{
   status,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'private, no-store',
@@ -99,7 +100,11 @@ async function route(req,env,now){
   if(msg.op==='create'){
     if(msg.seat!==0||!validToken(msg.host)||await digest('host/'+msg.host)!==env.STRADA_HOST_SHA256)return deny(origin)
     if(!validSetup(msg.setup))return bad(origin)
-    const setup=JSON.stringify({sector:msg.setup.sector,weather:msg.setup.weather,sky:msg.setup.sky,car:msg.setup.car})
+    const setupData={
+      sector:msg.setup.sector,weather:msg.setup.weather,sky:msg.setup.sky,car:msg.setup.car,
+      race:msg.setup.race===true
+    }
+    const setup=JSON.stringify(setupData)
     const existing=await first('SELECT opened,start_at FROM multi_drive WHERE room=?',room)
     if(existing&&existing.opened>=now-(existing.start_at?duration:invitation)){
       const owner=await first('SELECT seat FROM multi_drive_member WHERE room=? AND seat=0 AND member_key=?',room,memberKey)

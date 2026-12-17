@@ -1,7 +1,7 @@
 import {lineup} from './motor.js'
 import {setup} from './chassis.js'
 import {impactRide} from './ride.js'
-import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,clamp,smooth} from './route.js'
+import {LENGTH,RAIL,PAVE,heading,curve,roadPoint,blend,bridges,tunnels,clamp,smooth,extraLaneWidth} from './route.js'
 
 const {sin,cos,hypot,abs,max,min,sign,PI}=Math
 export const WRECK_DELTA_V=15
@@ -255,7 +255,7 @@ export function receiveReaction(s,t,hit){
 }
 
 export function vehicleContact(player,traffic,isPlayer=true){
-  if(abs(player.d-traffic.d)>5.49||abs(player.l-traffic.l)>5.07)return
+  if(abs(player.d-traffic.d)>5.49||abs(player.l-traffic.l)>9.7)return
   const a=proxy(player,isPlayer),b=proxy(traffic,false)
   const hit=faceContact(a,b)
   if(hit)solve(a,b,hit,0)
@@ -265,7 +265,8 @@ export function roadWidth(d,side,rails){
   const deck=blend(d,bridges,6)
   const tunnel=blend(d,tunnels,7)
   const ordinary=side<0?RAIL-.033:PAVE+.135
-  return ordinary+deck*(PAVE+.057-ordinary)+tunnel*(4.405-ordinary)+(rails?.offset(d,side)??0)
+  return ordinary+deck*(PAVE+.057-ordinary)+tunnel*(4.405-ordinary)+
+    (side>0?extraLaneWidth(d,side):0)+(rails?.offset(d,side)??0)
 }
 export function barrierContact(s,isPlayer=true,rails=s.rails){
   const side=s.l<0?-1:1

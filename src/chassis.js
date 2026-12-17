@@ -175,15 +175,15 @@ export function stepChassis(s,input,dt){
   s.brake=damp(s.brake,stop,26,dt)
   s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8,dt)
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
-  const slope=grade(s.d)
+  const slope=grade(s.d,s.l)
   const incline=bank(s.d)-.00234*s.l
   const k=curve(s.d)
   const rRoad=heading(s.d)
   const cy=cos(s.yaw),sy=sin(s.yaw)
-  const pitchGrade=(grade(s.d+2)-grade(s.d-2))*.25
+  const pitchGrade=(grade(s.d+2,s.l)-grade(s.d-2,s.l))*.25
   const vertical=clamp(1+speed*speed*pitchGrade/GRAVITY,.69,1.251)
   s.normalG=damp(s.normalG,vertical,8,dt)
-  s.lamps=tunnelShade(s.d)
+  s.lamps=tunnelShade(s.d,s.l)
   const wet=s.wetness*(1-.54*s.lamps)
   const coefficient=car.grip*(1.274-.221*wet)*(pilot?1.065:1)
   stepAero(s,dt)
@@ -315,7 +315,8 @@ export function stepChassis(s,input,dt){
   s.d=clamp(s.d+progress*dt,0,LENGTH)
   s.l+=s.lat*dt
   if(s.d===0&&s.vel<0)s.vel=0
-  s.yaw+=.5*(r+s.rot)*dt-(heading(s.d)-rRoad)
+  const roadDelta=atan2(sin(heading(s.d)-rRoad),cos(heading(s.d)-rRoad))
+  s.yaw+=.5*(r+s.rot)*dt-roadDelta
   // Net acceleration loads the suspension. A parked car stays level.
   s.ax=damp(s.ax,clamp((forward-u)/dt,-17,13),13,dt)
   s.ay=damp(s.ay,clamp((right-v)/dt,-23,23),11,dt)

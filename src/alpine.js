@@ -1,5 +1,5 @@
 import {signAt,signPocket} from './sign-sites.js'
-import {roadPoint,bridges,tunnels,towns,ranges,curve,random} from './route.js'
+import {roadPoint,bridges,tunnels,towns,ranges,curve,random,isCircuitWorld} from './route.js'
 
 // Late snow above the tree line. Compute the boundary in fixed world
 // coordinates so the coverage cannot slide as the eye moves. The same
@@ -32,7 +32,7 @@ vec3 firn(float grain,float shade){
 `
 
 export function markerSite(d){
-  if(d<16040||d>18336||d%34!==8||ranges(d,tunnels,14)||ranges(d,bridges,21)||ranges(d,towns,6))return false
+  if(isCircuitWorld()||d<16040||d>18336||d%34!==8||ranges(d,tunnels,14)||ranges(d,bridges,21)||ranges(d,towns,6))return false
   // Leave sight lines to the large warnings and the apex chevrons open.
   if(d%44===0)return false
   for(let i=d-6;i<=d+6;i+=2)if(signAt(i))return false

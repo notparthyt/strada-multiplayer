@@ -11,7 +11,7 @@ function scene(t){
   env.MULTIPLAYER_ORIGIN='https://pages.example'
   let now=1800000000000
   const code=newRoom(),room=sha('multi-room/1/'+code)
-  const key=newTicket(),setup={sector:5,sky:2,weather:3,car:1}
+  const key=newTicket(),setup={sector:5,sky:2,weather:3,car:1,race:false}
   const create={code,key,room,seat:0,host,op:'create',setup}
   const send=async(data,requestOrigin='https://api.example')=>{
     const response=await exchangeMulti(new Request('https://api.example/api/drive12',{
@@ -48,6 +48,22 @@ test('Twelve seats are assigned once; the thirteenth player is rejected',async t
   assert.equal((await send({...create,host:randomKey()})).status,403)
   assert.equal((await send({...create,room:sha('wrong-room')})).status,400)
   assert.ok(host)
+})
+
+test('Race mode is shared with every member and older setup payloads default to free drive',async t=>{
+  const legacy=scene(t)
+  const oldSetup={sector:0,sky:0,weather:0,car:0}
+  assert.equal((await legacy.send({...legacy.create,setup:oldSetup})).setup.race,false)
+  const {create,send,code,room,key}=scene(t)
+  const raceSetup={...create.setup,race:true}
+  const host={...create,setup:raceSetup}
+  assert.equal((await send(host)).setup.race,true)
+  const guest={code,key:newTicket(),op:'join'}
+  const joined=await send(guest)
+  assert.equal(joined.setup.race,true)
+  const synced=await send({...host,room,op:'sync'})
+  assert.equal(synced.setup.race,true)
+  assert.equal((await send({...create,setup:{sector:0,sky:0,weather:0,car:0,race:'yes'}})).status,400)
 })
 
 test('Only active room members can start; start and encrypted peer signals are relayed',async t=>{

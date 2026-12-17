@@ -30,6 +30,7 @@ async function view(page){
     return {
     d:Math.round(state.d*10)/10,peer:state.pair?Math.round(t.d*10)/10:null,
     l:Math.round(state.l*100)/100,mode:app.menu.page,match:!!state.pair,active:t?.active||false,
+    race:!!state.pair?.race,place:state.race?.place,total:state.race?.total,
     cars:[state.carId,t?.id],direct:app.duo.link?.fast,online:app.duo.online,
     vel:Math.round(state.vel),stale:app.duo.link?.failures,foreground:!document.hidden,
     alert:document.querySelector('.driveMessage')?.textContent?.slice(0,40)
@@ -121,7 +122,7 @@ async function collisionPass(host,guest){
   })
   await shot(guest,'other-repair')
 }
-export async function playDuo({origin,host,root='dist',live=false,reload=false,impact=false,manual=false,same=false,retina=false}={}){
+export async function playDuo({origin,host,root='dist',live=false,reload=false,impact=false,manual=false,same=false,retina=false,race=false}={}){
   if(freemem()<8*1024**3)throw Error('Not enough spare RAM for two WebGL contexts.')
   if(!live)mkdirSync(folder,{recursive:true})
   const local=!live?await previewDrive({root}):null
@@ -152,6 +153,7 @@ export async function playDuo({origin,host,root='dist',live=false,reload=false,i
     assert.equal((await view(page1)).mode,'lobby')
     if(!live)await shot(page1,'host')
     await tap(page1,'duo-sector')
+    if(race)await tap(page1,'duo-race')
     await tap(page1,'duo-create')
     phase='make invitation'
     await wait(page1,()=>document.querySelector('.roomCode,.driveMessage'))
@@ -190,6 +192,10 @@ export async function playDuo({origin,host,root='dist',live=false,reload=false,i
     await Promise.all([gate(page1),gate(page2)])
     const [a,b]=await Promise.all([view(page1),view(page2)])
     console.log('Grid',a,b)
+    if(race){
+      assert(a.race&&b.race&&a.total===2&&b.total===2,'Both players must enter the shared race')
+      assert(a.place>=1&&a.place<=2&&b.place>=1&&b.place<=2)
+    }
     assert.deepEqual(a.cars,[1,same?1:0])
     assert.deepEqual(b.cars,[same?1:0,1])
     assert(a.d>1000&&a.l<0&&b.l===0&&Math.abs(a.d-b.d)<1)
@@ -207,6 +213,11 @@ export async function playDuo({origin,host,root='dist',live=false,reload=false,i
     phase='pause and regroup'
     await page1.locator('[data-do="pause"]').tap()
     await wait(page2,()=>remoteCar().paused)
+    if(race){
+      await act(page1,'standings')
+      await wait(page1,()=>app.menu.page==='standings'&&document.querySelectorAll('.lapChart tbody tr').length===2)
+      await act(page1,'back')
+    }
     if(!live)await shot(page1,'pause-pair')
     await tap(page1,'duo-regroup')
     await wait(page2,()=>!remoteCar().paused)
@@ -263,6 +274,6 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const flag=name=>process.argv.includes('--'+name)
   await playDuo({
     manual:flag('code'),same:flag('same'),retina:flag('retina'),impact:flag('impact'),
-    reload:flag('reload-host')?'host':flag('reload'),root:process.env.WEB_ROOT||'dist'
+    reload:flag('reload-host')?'host':flag('reload'),race:flag('race'),root:process.env.WEB_ROOT||'dist'
   })
 }

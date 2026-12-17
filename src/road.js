@@ -9,7 +9,7 @@ import {signAt} from './sign-sites.js'
 import {erect,finishKit} from './placards.js'
 import {cuts} from './scatter.js'
 import {tunnelLampColors} from './tunnels-light.js'
-import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp} from './route.js'
+import {CHUNK,LENGTH,STAGE,drift,RAIL,PAVE,sidePoint,groundPoint,roadPoint,bank,heading,curve,grade,tunnels,ranges,bridges,towns,noise,random,mix,smooth,clamp,extraLaneWidth,underpass,isCircuitWorld} from './route.js'
 
 const V=T.Vector3
 const zinc=[.302,.314,.322], black=[.071,.068,.064], concrete=[.507,.478,.421], dark=[.137,.148,.157]
@@ -65,6 +65,16 @@ function strip(b,xs,start,end,step,point){
     }
   }
 }
+function variableStrip(b,stations,start,end,step,offsets,point){
+  const n=stations.length
+  for(let d=start;d<=end;d+=step){
+    const xs=offsets(d)
+    for(let i=0;i<n;i++){
+      const index=b.vertex(point(d,xs[i]),xs[i],d)
+      if(i&&d>start)b.quad(index-n-1,index-n,index,index-1)
+    }
+  }
+}
 function ribbon(b,d,l,h,l2,h2,t,metal=0,glow=0,n=2){
   const course=metal>.8?1:metal===0?-1:0
   if(course){
@@ -87,9 +97,9 @@ function silhouettePost(b){
   // Back and side faces remain double sided from either direction.
   b.contour.push(j,j+1,j+3,j+1,j+2,j+3,j+4,j+5,j+7,j+5,j+6,j+7)
 }
-function guardrail(b,d,s){
+function guardrail(b,d,s,offset=0){
   const start=b.pos.length/3
-  const x=s*RAIL
+  const x=s*(RAIL+offset)
   const p=beamProfile
   for(let i=1;i<p.length;i++){
     const [l,h]=p[i-1],[k,z]=p[i]
@@ -109,9 +119,9 @@ function guardrail(b,d,s){
     if(d%12===0)railEye(b,d,s)
   }
 }
-function handrail(b,d){
+function handrail(b,d,s=1,offset=0){
   const start=b.pos.length/3
-  const wood=[.337,.243,.164],x=4.675
+  const wood=[.337,.243,.164],x=s*(4.675+offset)
   // A low larch parapet, with split planks and overlapping iron shoes.
   ribbon(b,d,x-.07,.384,x-.07,.519,wood,-1)
   ribbon(b,d,x-.07,.519,x-.057,.533,wood,-1)
@@ -119,7 +129,7 @@ function handrail(b,d){
   ribbon(b,d,x+.059,.533,x+.066,.381,wood,-1)
   span(b,start,0,0)
   span(b,start,1,2)
-  if(d%4===0&&railKind(d-2,1)===2){
+  if(d%4===0&&railKind(d-2,s)===2){
     const a=heading(d)
     const p=(u,y,v=0)=>roadPoint(d+v,x+u,y)
     b.box(p(.118,.283),.141,.674,.143,a,wood,-1)
@@ -148,8 +158,9 @@ function fixtures(b,g,d){
       const kind=railKind(d,side)
       if(!kind)continue
       const first=b.pos.length/3
-      if(kind===2)handrail(b,d)
-      else guardrail(b,d,side)
+      const extension=side>0?extraLaneWidth(d,side):0
+      if(kind===2)handrail(b,d,side,extension)
+      else guardrail(b,d,side,extension)
       b.rails??=[]
       b.endNodes??=[]
       b.endNodes.push(railEnds(b,d,side,kind))
@@ -157,16 +168,25 @@ function fixtures(b,g,d){
     }
     if(!bridge){
       const edge=b.pos.length/3
-      ribbon(b,d,4.35,-.061,4.35,.086,concrete)
-      ribbon(b,d,4.35,.086,4.368,.107,concrete)
-      ribbon(b,d,4.368,.107,4.616,.124,concrete)
-      ribbon(b,d,4.616,.124,4.625,-.05,shoulder)
+      const offset=extraLaneWidth(d,1)
+      ribbon(b,d,4.35+offset,-.061,4.35+offset,.086,concrete)
+      ribbon(b,d,4.35+offset,.086,4.368+offset,.107,concrete)
+      ribbon(b,d,4.368+offset,.107,4.616+offset,.124,concrete)
+      ribbon(b,d,4.616+offset,.124,4.625+offset,-.05,shoulder)
       span(b,edge,0,0)
       span(b,edge,1,2)
     }
     const marker=signAt(d)
     if(marker)erect(g,marker)
-    if(!village&&!bridge)vergeItems(b,d)
+    if(!village&&!bridge&&!extraLaneWidth(d,1))vergeItems(b,d)
+  }
+  if(!isCircuitWorld()&&d>=underpass.start+12&&d<=underpass.end-12){
+    const side=underpass.side
+    const inner=side*(PAVE+.335),outer=side*(PAVE+.335+extraLaneWidth(d,side))
+    const roof=3.8
+    ribbon(b,d,inner,.06,inner,roof,dark,-1)
+    ribbon(b,d,outer,.06,outer,roof,dark,-1)
+    ribbon(b,d,inner,roof,outer,roof,dark,-1)
   }
 }
 
@@ -174,14 +194,16 @@ function fixtures(b,g,d){
 // tangent must be computed from the same survey on both sides, rather
 // than from one triangle ending there or one beginning there.
 function crownNormals(packet){
-  const p=new V(),q=new V(),edge=new V()
+  const p=new V(),q=new V(),edge=new V(),across=new V()
   const {uv,normal}=packet
   for(let i=0;i<uv.length;i+=2){
-    const l=uv[i],d=uv[i+1],a=heading(d)
+    const l=uv[i],d=uv[i+1]
     roadPoint(d-1,l,0,p)
     roadPoint(d+1,l,0,q)
     q.sub(p)
-    edge.set(Math.cos(a),bank(d)-.00234*l,Math.sin(a))
+    roadPoint(d,l-.02,0,p)
+    roadPoint(d,l+.02,0,across)
+    edge.subVectors(across,p).normalize()
     edge.cross(q).normalize().toArray(normal,i*1.5)
   }
 }
@@ -212,9 +234,12 @@ function joinBanks(packet,start,end){
 export function roadData(start){
   const end=start+CHUNK
   const data=[]
-  const b=new Batch(),hill=new Batch(),road=new Batch(),sig=new Batch()
+  const b=new Batch(),hill=new Batch(),road=new Batch(),shortcut=new Batch(),sig=new Batch()
   b.contour=[]
   strip(road,[-4.585,-3.96,-2.36,0,2.36,3.96,4.585],start,end,2,(d,l)=>roadPoint(d,l,-.00117*l*l))
+  const stations=[0,.25,.5,.75,1]
+  variableStrip(shortcut,stations,start,end,2,d=>stations.map(f=>4.585+f*extraLaneWidth(d,1)),
+    (d,l)=>roadPoint(d,l,-.00117*l*l))
   // Paint lamp tint into the vertices across each tunnel threshold. The
   // road ahead already has its own exposure when viewed through a portal.
   for(let d=start;d<=end;d+=2){
@@ -240,9 +265,9 @@ export function roadData(start){
     const packet=stream.packet()
     if(packet)data.push({name:'stream',packet:joinCreek(packet,start,end)})
   }
-  for(const [batch,name] of [[road,'road'],[hill,'hill'],[b,'hard'],[sig,'sign']]){
+  for(const [batch,name] of [[road,'road'],[shortcut,'shortcut'],[hill,'hill'],[b,'hard'],[sig,'sign']]){
     const packet=name==='sign'?finishKit(batch):name==='hard'?finishWorks(batch):batch.packet()
-    if(name==='road')crownNormals(packet)
+    if(name==='road'||name==='shortcut')crownNormals(packet)
     if(name==='hill')joinBanks(packet,start,end)
     if(packet)data.push({name,packet})
   }
@@ -275,17 +300,19 @@ export function corridor(start,materials,data=roadData(start)){
       geometry.setDrawRange(0,packet.index.length)
     }else geometry.setIndex(new T.BufferAttribute(packet.index,1))
     geometry.boundingSphere=new T.Sphere(new V().fromArray(packet.center),packet.radius)
-    const mesh=new T.Mesh(geometry,materials[name])
+    const surface=name==='road'||name==='shortcut'
+    const mesh=new T.Mesh(geometry,materials[name==='shortcut'?'road':name])
     mesh.name=name
     if(name==='road')g.userData.asphalt=packet.position
+    if(name==='shortcut')g.userData.asphaltShortcut=packet.position
     if(name==='sign'){
       mesh.userData.far=packet.far
       g.userData.panel=mesh.geometry
       g.userData.farCount=packet.far
     }
     mesh.userData.own=true
-    mesh.layers.set(name==='road'?1:name==='stream'?4:0)
-    mesh.renderOrder=name==='road'?-3:name==='hill'?8:0
+    mesh.layers.set(surface?1:name==='stream'?4:0)
+    mesh.renderOrder=surface?-3:name==='hill'?8:0
     g.add(mesh)
     if(name==='hill'&&materials.bankDepth){
       // Geometry and transforms are shared. Its single owner is mesh.

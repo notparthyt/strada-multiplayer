@@ -34,7 +34,7 @@ A standard gamepad uses the left stick for steering, triggers for braking and ac
 
 ### Private drive
 
-The host opens the private host pass, chooses a car and one of the six route regions, and selects **Host a drive**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Join multiplayer**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive when the lobby shows the expected players. During a drive, the host can choose **Pause → Back to multiplayer lobby** to let more players join, then start the group again. The invitation code is the admission credential; keep it private.
+The host opens the private host pass, chooses a car and one of the six route regions, selects **Free drive** or **Point-to-point race**, then chooses **Host a drive**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Join multiplayer**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive or race when the lobby shows the expected players. A race uses the shared countdown, the selected region as its start, the route's sector gates as checkpoints and Punta Stella as the finish. Standings and finish times use the same peer-to-peer position stream as the drive. During a drive, the host can choose **Pause → Back to multiplayer lobby** to let more players join, then start the group again. The invitation code is the admission credential; keep it private.
 
 All cars share the selected starting region, road, weather and lighting. Each driver keeps their own camera, controls, graphics and units. Vehicles stream directly between peers over encrypted WebRTC data channels; the Worker is used for room admission and encrypted connection setup, not vehicle-state relay. Every browser maintains up to 11 peer connections. ICE uses Cloudflare STUN and, when Baton credentials are configured, Baton TURN as a relay fallback for restrictive NATs and firewalls. Direct paths remain peer-to-peer; only connections that select a relay consume Baton's relay allowance. The Worker issues short-lived credentials only to active room members and rate-limits credential requests. Each client resolves its own car contacts from the latest peer snapshots, so collision response is real-time but can differ slightly across devices under latency. Network setup can expose connection addresses to other drivers. There is no voice or video chat.
 
@@ -64,7 +64,7 @@ Paint, wheels and trim are saved per car. New profiles start in mph. Use **Setti
 | 4 km | Bosco Verde | Waterfall, woodland creek and rock shelters |
 | 8 km | San Luca | Harbour, footbridge and villages |
 | 12 km | Val di Rocca | Upper valley, tunnels and the high bridge |
-| 16 km | Passo delle Aquile | Cable cars and the observatory |
+| 16 km | Passo delle Aquile | Eight alternating mountain hairpins, a long tunnel, a high bridge and a lowered inside-lane shortcut |
 | 20 km | Costa d’Oro | Clifftop villages and the sunset run to Punta Stella |
 
 The route menu lets you revisit locations. A clean time trial starts at the beginning. Hits and recovery cost time. In free drive, press **R** or tap the repair warning to recover. Each tyre has its own pressure, tread heat, abrasion and fatigue. A wheel-arch strike can rupture a tyre immediately. A smaller cut can start a leak and eventually tear the sidewall under load. A damaged tyre changes rolling resistance, grip and steering. The warning shows which wheel failed. Body panels, lights, glass and barriers react to contact. Damage is an approximation for real-time play.
@@ -119,6 +119,8 @@ node tools/check-link.mjs
 node tools/check-interface.mjs
 # Direct peer-to-peer driving, manual code entry, collisions and repair
 node tools/check-duo.mjs --same --code --retina --reload-host --impact
+# Shared host-started multiplayer race and live standings
+node tools/check-duo.mjs --race
 ```
 
 ### Deploying multiplayer
