@@ -67,7 +67,7 @@ export async function makePass(origin,file=resolve(homedir(),'STRADA-Privat.html
   const license=await readFile(new URL('../QR-LICENSE.txt',import.meta.url),'utf8')
   let secret=randomBytes(32).toString('base64url')
   try{
-    await writeFile(file,hostPage(link.origin,secret,license),{flag:'wx',mode:0o600})
+    await writeFile(file,hostPage(link.href,secret,license),{flag:'wx',mode:0o600})
   }catch(e){
     if(e.code!=='EEXIST')throw e
     const saved=await readFile(file,'utf8')
