@@ -10,7 +10,7 @@ One continuous mountain road, 24 km (14.9 mi) from Lago di Sera to the lighthous
 
 Open the link above or double-click `play/Strada.html` in the offline edition. A current desktop browser with WebGL 2, graphics acceleration and gzip decompression is recommended. The first launch loads the landscape and compiles shaders. The gallery of nine in-game photographs closes as soon as the first frame is ready.
 
-Press **W** to set off. Browser audio starts with an input. Press **Esc** for the pause menu, then choose **Host multiplayer** (with the private host pass loaded) or **Join multiplayer**. Use **Settings → Video → GPU preference** to request browser-default, high-performance or power-saving graphics; this is a hint, not a way to select a named GPU, and takes effect after reloading. The pause menu also includes **Change car**, **Route**, **Photo mode**, **Controls**, **Road race** and **Time trial**. Race and trial rules limit some actions after launch.
+Press **W** to set off. Browser audio starts with an input. Press **Esc** for the pause menu, then choose **Host multiplayer** (with the private host pass loaded) or **Join multiplayer**. Use **Settings → Video → GPU preference** to choose browser default, prefer a dedicated GPU, or prefer an integrated GPU. This is a browser hint that the operating system may override; reload to apply. The pause menu also includes **Change car**, **Route**, **Photo mode**, **Controls**, **Road race** and **Time trial**. Race and trial rules limit some actions after launch.
 
 | Key | Action |
 | --- | --- |

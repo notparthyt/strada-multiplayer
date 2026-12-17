@@ -227,11 +227,11 @@ test('Multiplayer pause action identifies hosts and GPU preference cycles and pe
   a.duo.host=false;m.build()
   assert.equal(document.querySelector('[data-action="lobby"] span')?.textContent,'Join multiplayer')
   await m.act('settings')
-  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/High performance/)
+  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/Prefer dedicated GPU/)
   await m.act('set-gpu',1)
   assert.equal(a.prefs.gpu,2)
   assert.equal(new Strada().prefs.gpu,2)
-  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/Power saving/)
+  assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/Prefer integrated GPU/)
 })
 test('Throttle, side looks and paused state never leak across a menu change',()=>{
   const a=app()

@@ -10,7 +10,7 @@ export const touchLabels={
 export const groups=[
   ['Video',[
     ['quality','Graphics','Higher detail draws more distant trees, rocks and road furniture.'],
-    ['gpu','GPU preference','A browser hint for graphics performance or power saving. It cannot select a named GPU; reload to apply.'],
+    ['gpu','GPU preference','Prefer a dedicated or integrated GPU. The browser or operating system may ignore this hint; reload to apply.'],
     ['dynamic','Adaptive resolution','Adjust resolution while driving to keep the picture moving smoothly.'],
     ['frameLimit','Frame limit','Display follows your screen’s refresh rate.'],
     ['motion','Motion blur','Soften the road and scenery at speed.'],
