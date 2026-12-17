@@ -42,7 +42,9 @@ class MultiPeer{
   async open(){
     this.close()
     clearTimeout(this.retryTimer)
-    const pc=this.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]})
+    const pc=this.pc=new RTCPeerConnection({iceServers:[{
+      urls:['stun:stun.cloudflare.com:3478','stun:stun.cloudflare.com:443']
+    }]})
     pc.onconnectionstatechange=()=>{
       if(pc===this.pc&&['failed','closed'].includes(pc.connectionState))this.close(true)
     }
@@ -70,7 +72,7 @@ class MultiPeer{
   }
   async publish(pc,type){
     await new Promise(resolve=>{
-      let timer=setTimeout(done,2100)
+      let timer=setTimeout(done,8000)
       const done=()=>{
         clearTimeout(timer)
         if(pc.iceGatheringState!=='complete')pc.onicegatheringstatechange=null
