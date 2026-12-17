@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHmac} from 'node:crypto'
 import {exchangeMulti} from '../server/multiplayer.js'
 import {previewDatabase,randomKey,sha} from '../tools/drive-preview.mjs'
 import {newRoom,newTicket} from '../src/private-link.js'
@@ -17,7 +18,7 @@ function scene(t){
       method:'POST',headers:{'Content-Type':'application/json',Origin:requestOrigin},
       body:JSON.stringify(data)
     }),env,now)
-    return {status:response.status,...await response.json()}
+    return {status:response.status,headers:response.headers,...await response.json()}
   }
   return {db,env,host,code,room,key,setup,create,send,clock:()=>now,advance:ms=>now+=ms}
 }
@@ -94,6 +95,55 @@ test('CORS is limited to the configured Pages origin and membership expires',asy
   assert.deepEqual((await send({code,key,room,seat:0,op:'sync'})).members,[0])
   assert.equal((await send({...guest,op:'join'})).seat,1)
   assert.equal((await send({...guest,room,seat:joined.seat,op:'sync'},'https://attacker.example')).status,403)
+})
+
+test('Baton credentials are signed server-side and issued only to active room members',async t=>{
+  const {env,create,send,code,room,clock}=scene(t)
+  await send(create)
+  const key=newTicket()
+  const joined=await send({code,key,op:'join'})
+  const member={code,key,room,seat:joined.seat}
+  env.BATON_PROJECT='p_test.1'
+  env.BATON_TURN_SECRET='server-only-test-secret'
+  const result=await send({...member,op:'turn'})
+  assert.equal(result.status,200)
+  const [server]=result.iceServers
+  assert.deepEqual(server.urls,[
+    'stun:global.turn.getbaton.io:3478',
+    'turn:global.turn.getbaton.io:3478?transport=udp',
+    'turn:global.turn.getbaton.io:3478?transport=tcp',
+    'turns:global.turn.getbaton.io:443?transport=tcp'
+  ])
+  const expiry=Math.floor(clock()/1000)+24*60*60
+  assert.ok(server.username.startsWith(expiry+':p_test.1:'))
+  assert.equal(server.credential,createHmac('sha1',env.BATON_TURN_SECRET)
+    .update(server.username).digest('base64'))
+  assert.equal(result.expiresAt,new Date(expiry*1000).toISOString())
+  assert.equal(JSON.stringify(result).includes(env.BATON_TURN_SECRET),false)
+  assert.equal((await send({...member,key:newTicket(),op:'turn'})).status,403)
+})
+
+test('Baton credential issuance is rate-limited per seat and resets each minute',async t=>{
+  const {env,create,send,code,room,key,advance}=scene(t)
+  await send(create)
+  const member={code,key,room,seat:0,op:'turn'}
+  env.BATON_PROJECT='p_test.1'
+  env.BATON_TURN_SECRET='server-only-test-secret'
+  for(let i=0;i<24;i++)assert.equal((await send(member)).status,200)
+  const limited=await send(member)
+  assert.equal(limited.status,429)
+  assert.equal(limited.headers.get('Retry-After'),'60')
+  advance(60*1000)
+  assert.equal((await send({...member,op:'sync'})).status,200)
+  assert.equal((await send(member)).status,200)
+})
+
+test('Baton TURN reports an explicit unconfigured state',async t=>{
+  const {create,send,code,room,key}=scene(t)
+  await send(create)
+  const result=await send({code,key,room,seat:0,op:'turn'})
+  assert.equal(result.status,503)
+  assert.deepEqual(result.error,'turn_unconfigured')
 })
 
 test('Expired invitations are inaccessible and their room records are removed',async t=>{

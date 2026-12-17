@@ -3,6 +3,9 @@ const hashPattern=/^[0-9a-f]{64}$/
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/
 const codePattern=/^[A-HJ-NP-Z2-9]{12}$/
 const signalPattern=/^[A-Za-z0-9+/=]+$/
+const batonProjectPattern=/^p_[A-Za-z0-9_-]+\.\d+$/
+const batonHostPattern=/^[A-Za-z0-9.-]+$/
+const turnWindow=60*1000,turnRequests=24,turnTtl=24*60*60
 const validHash=s=>typeof s==='string'&&hashPattern.test(s)
 const validToken=s=>typeof s==='string'&&tokenPattern.test(s)
 const allowed=(s,n)=>Number.isInteger(s)&&s>=0&&s<n
@@ -16,14 +19,35 @@ async function digest(key){
 function validSetup(s){
   return !!s&&allowed(s.sector,6)&&allowed(s.sky,3)&&allowed(s.weather,4)&&allowed(s.car,3)
 }
-const json=(obj,status=200,origin='')=>new Response(JSON.stringify(obj),{
+const json=(obj,status=200,origin='',extra={})=>new Response(JSON.stringify(obj),{
   status,headers:{'Content-Type':'application/json;charset=utf-8','Cache-Control':'private, no-store',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     ...(origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS',
-      'Access-Control-Allow-Headers':'Content-Type','Vary':'Origin'}:{})}
+      'Access-Control-Allow-Headers':'Content-Type','Vary':'Origin'}:{}),...extra}
 })
 const deny=(origin)=>json({error:'closed'},403,origin)
 const bad=(origin)=>json({error:'request'},400,origin)
+function batonConfig(env){
+  const project=env.BATON_PROJECT,secret=env.BATON_TURN_SECRET
+  const host=env.BATON_TURN_HOST||'global.turn.getbaton.io'
+  if(typeof project!=='string'||!batonProjectPattern.test(project)||
+    typeof secret!=='string'||!secret||!batonHostPattern.test(host))return null
+  return {project,secret,host}
+}
+async function batonIceServers(config,room,seat,now){
+  const expires=Math.floor(now/1000)+turnTtl
+  const username=`${expires}:${config.project}:r${room.slice(0,12)}:s${seat}`
+  const key=await crypto.subtle.importKey('raw',utf.encode(config.secret),
+    {name:'HMAC',hash:'SHA-1'},false,['sign'])
+  const signed=new Uint8Array(await crypto.subtle.sign('HMAC',key,utf.encode(username)))
+  const credential=btoa(String.fromCharCode(...signed))
+  const host=config.host
+  return [{
+    urls:[`stun:${host}:3478`,`turn:${host}:3478?transport=udp`,
+      `turn:${host}:3478?transport=tcp`,`turns:${host}:443?transport=tcp`],
+    username,credential
+  }]
+}
 async function readBody(req){
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('Content-Type')||''))return
   const max=12288
@@ -113,10 +137,29 @@ async function route(req,env,now){
     return reply(row,seat,members.map(m=>m.seat),now,origin)
   }
   if(!allowed(msg.seat,maxPlayers)||!validHash(msg.room)||msg.room!==room)return bad(origin)
-  const who=await first('SELECT member_key FROM multi_drive_member WHERE room=? AND seat=? AND member_key=?',room,msg.seat,memberKey)
+  const who=await first('SELECT member_key,seen FROM multi_drive_member WHERE room=? AND seat=? AND member_key=?',room,msg.seat,memberKey)
   if(!who)return deny(origin)
   const row=await first('SELECT setup,opened,start_at FROM multi_drive WHERE room=?',room)
   if(!row||row.start_at===0&&row.opened<now-invitation||row.opened<now-duration)return deny(origin)
+  if(msg.op==='turn'){
+    if(who.seen<=now-gap)return deny(origin)
+    const config=batonConfig(env)
+    if(!config)return json({error:'turn_unconfigured'},503,origin)
+    const windowAt=Math.floor(now/turnWindow)
+    const limited=await first(`INSERT INTO multi_drive_turn_rate(room,seat,window_at,requests)
+      VALUES (?,?,?,1)
+      ON CONFLICT(room,seat) DO UPDATE SET window_at=excluded.window_at,
+        requests=CASE WHEN multi_drive_turn_rate.window_at=excluded.window_at
+          THEN multi_drive_turn_rate.requests+1 ELSE 1 END
+      WHERE multi_drive_turn_rate.window_at<>excluded.window_at
+        OR multi_drive_turn_rate.requests<?
+      RETURNING requests`,room,msg.seat,windowAt,turnRequests)
+    if(!limited)return json({error:'rate_limited'},429,origin,{'Retry-After':'60'})
+    await run('UPDATE multi_drive_member SET seen=? WHERE room=? AND seat=? AND member_key=?',
+      now,room,msg.seat,memberKey)
+    return json({iceServers:await batonIceServers(config,room,msg.seat,now),
+      expiresAt:new Date((Math.floor(now/1000)+turnTtl)*1000).toISOString()},200,origin)
+  }
   if(msg.op==='close'){
     if(msg.seat!==0)return deny(origin)
     await run('DELETE FROM multi_drive WHERE room=?',room)

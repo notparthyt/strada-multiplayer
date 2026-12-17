@@ -108,6 +108,12 @@ export class Duo{
       frame:(clock,seat)=>app.state.pair?.frame(app.state,p,clock,!!app.menu.page||document.hidden,seat),
       receive:(data,clock,seat)=>app.state.pair?.receive(data,clock,seat),
       changed:()=>this.refresh(),
+      notice:message=>{
+        if(this.notice===message)return
+        this.notice=message
+        if(app.menu.page==='lobby')this.refresh(true)
+        else app.hud.toast(message,3.4)
+      },
       start:row=>this.enter(row),
       lobby:()=>this.returnToLobby(),
       end:error=>this.ended(error)

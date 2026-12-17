@@ -37,20 +37,29 @@ class MultiPeer{
     this.seenSignal=''
     this.ready=false
     this.last=0
+    this.opening=null
+    this.generation=0
   }
   get initiator(){return this.link.seat<this.seat}
   async open(){
+    if(this.opening)return this.opening
     this.close()
     clearTimeout(this.retryTimer)
-    const pc=this.pc=new RTCPeerConnection({iceServers:[{
-      urls:['stun:stun.cloudflare.com:3478','stun:stun.cloudflare.com:443']
-    }]})
-    pc.onconnectionstatechange=()=>{
-      if(pc===this.pc&&['failed','closed'].includes(pc.connectionState))this.close(true)
-    }
-    if(this.initiator)this.attach(pc,pc.createDataChannel('strada1',{ordered:false,maxRetransmits:0}))
-    else pc.ondatachannel=e=>this.attach(pc,e.channel)
-    return pc
+    const generation=this.generation
+    const opening=(async()=>{
+      const iceServers=await this.link.iceServers()
+      if(generation!==this.generation||!this.link.running)return null
+      const pc=this.pc=new RTCPeerConnection({iceServers})
+      pc.onconnectionstatechange=()=>{
+        if(pc===this.pc&&['failed','closed'].includes(pc.connectionState))this.close(true)
+      }
+      if(this.initiator)this.attach(pc,pc.createDataChannel('strada1',{ordered:false,maxRetransmits:0}))
+      else pc.ondatachannel=e=>this.attach(pc,e.channel)
+      return pc
+    })()
+    this.opening=opening
+    try{return await opening}
+    finally{if(this.opening===opening)this.opening=null}
   }
   attach(pc,dc){
     if(pc!==this.pc||dc.label!=='strada1'||this.dc){dc.close();return}
@@ -92,8 +101,9 @@ class MultiPeer{
     this.link.wake(0)
   }
   async offer(){
-    if(!this.initiator||!this.link.running||this.pc)return
+    if(!this.initiator||!this.link.running||this.pc||this.opening)return
     const pc=await this.open()
+    if(!pc)return
     this.id=newTicket()
     await pc.setLocalDescription(await pc.createOffer())
     await this.publish(pc,'offer')
@@ -109,6 +119,7 @@ class MultiPeer{
     }else{
       if(value.type!=='offer')return
       const pc=await this.open()
+      if(!pc)return
       this.id=value.id
       await pc.setRemoteDescription({type:'offer',sdp:value.sdp})
       if(pc!==this.pc)return
@@ -121,6 +132,8 @@ class MultiPeer{
     try{this.dc.send(frame)}catch{this.close(true)}
   }
   close(retry=false){
+    this.generation++
+    this.opening=null
     clearTimeout(this.retryTimer)
     this.retryTimer=null
     const pc=this.pc
@@ -178,8 +191,13 @@ export class MultiLink{
         body:JSON.stringify(request)})
       result=await response.json()
     }catch{throw Error('network')}finally{clearTimeout(timeout)}
-    if(!response.ok)throw Error(response.status>=500&&result.error!=='offline'?'network':result.error||'network')
+    if(!response.ok){
+      const error=result.error||'network'
+      throw Error(response.status>=500&&
+        !['offline','turn_unconfigured'].includes(error)?'network':error)
+    }
     if(op==='close'||op==='leave'||!this.running)return result
+    if(op==='turn')return result
     if(!Number.isFinite(result.now)||!result.setup||!Array.isArray(result.members))throw Error('network')
     const now=performance.now(),lag=now-t
     this.samples.push([lag,result.now-(now+t)*.5])
@@ -196,6 +214,22 @@ export class MultiLink{
       await wait(350)
       if(!this.running)throw error
       return this.call(op,payload)
+    }
+  }
+  async iceServers(){
+    try{
+      const result=await this.call('turn')
+      if(!Array.isArray(result.iceServers)||!result.iceServers.length)throw Error('network')
+      return result.iceServers
+    }catch(error){
+      if(!['turn_unconfigured','rate_limited','network'].includes(error.message))throw error
+      const notice=error.message==='turn_unconfigured'?
+        'Baton TURN is not configured; trying direct peer connections.':
+        error.message==='rate_limited'?
+          'TURN credential requests are rate-limited; trying direct peer connections.':
+          'TURN credentials are temporarily unavailable; trying direct peer connections.'
+      this.hooks.notice?.(notice)
+      return [{urls:['stun:stun.cloudflare.com:3478','stun:stun.cloudflare.com:443']}]
     }
   }
   async begin(op,options={}){

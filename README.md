@@ -36,7 +36,9 @@ A standard gamepad uses the left stick for steering, triggers for braking and ac
 
 The host opens the private host pass, chooses a car and one of the six route regions, and selects **Host a drive**. Share the resulting 12-character code or invite link only with the intended drivers. They open the link or choose **Pause → Join multiplayer**, enter the code, select a car and request to join. A room has 12 seats total, including the host. The host starts the drive when the lobby shows the expected players. During a drive, the host can choose **Pause → Back to multiplayer lobby** to let more players join, then start the group again. The invitation code is the admission credential; keep it private.
 
-All cars share the selected starting region, road, weather and lighting. Each driver keeps their own camera, controls, graphics and units. Vehicles stream directly between peers over encrypted WebRTC data channels; the Worker is used for room admission and encrypted connection setup, not vehicle-state relay. Every browser maintains up to 11 direct peer connections. ICE discovery tries Cloudflare STUN on UDP ports 3478 and 443; this can help on networks that block one port, but it is not a TURN relay and cannot guarantee connections through restrictive NATs or firewalls. Each client resolves its own car contacts from the latest peer snapshots, so collision response is real-time but can differ slightly across devices under latency. Network setup can expose connection addresses to other drivers. There is no voice or video chat or paid TURN fallback.
+All cars share the selected starting region, road, weather and lighting. Each driver keeps their own camera, controls, graphics and units. Vehicles stream directly between peers over encrypted WebRTC data channels; the Worker is used for room admission and encrypted connection setup, not vehicle-state relay. Every browser maintains up to 11 peer connections. ICE uses Cloudflare STUN and, when Baton credentials are configured, Baton TURN as a relay fallback for restrictive NATs and firewalls. Direct paths remain peer-to-peer; only connections that select a relay consume Baton's relay allowance. The Worker issues short-lived credentials only to active room members and rate-limits credential requests. Each client resolves its own car contacts from the latest peer snapshots, so collision response is real-time but can differ slightly across devices under latency. Network setup can expose connection addresses to other drivers. There is no voice or video chat.
+
+Baton currently advertises a free plan with 20 simultaneous relayed sessions and 100 GB/month. A 12-player full mesh has up to 66 peer pairs, so a group where many pairs require relay may exceed the free concurrent-session limit; the free plan pauses relaying after its monthly data allowance is used. See [Baton plans and limits](https://getbaton.io/docs/limits).
 
 Invitations expire after 15 minutes. A started room expires after two hours; inactive seats are released after 45 seconds. Reopening the same tab can restore its authenticated seat while it remains active. **Remember this device** saves the host pass in this browser. **Forget host pass** removes the saved copy from the current browser and tab.
 
@@ -128,7 +130,14 @@ npx wrangler d1 migrations apply strada-multiplayer --remote
 npx wrangler deploy
 ```
 
-The Worker host-pass digest is stored as the `STRADA_HOST_SHA256` secret. To provision a new private host launcher and rotate that secret, run `node tools/host-access.mjs https://notparthyt.github.io/strada-multiplayer/`, then pass its printed digest to `npx wrangler secret put STRADA_HOST_SHA256`. Keep the generated launcher outside the repository and never commit the host pass or its digest. GitHub Actions uses the repository variable `VITE_MULTIPLAYER_API` for the Worker URL ending in `/api/drive12`; the Worker’s `MULTIPLAYER_ORIGIN` must exactly match the Pages origin, `https://notparthyt.github.io`.
+To enable Baton, create a project in its dashboard and add the project's **TURN secret** and **project value** to the Worker as secrets:
+
+```sh
+npx wrangler secret put BATON_TURN_SECRET
+npx wrangler secret put BATON_PROJECT
+```
+
+Paste each value into Wrangler's secure prompt; never put the TURN secret in the repository or browser code. The Worker uses `global.turn.getbaton.io` by default. If the project dashboard gives you a different relay host, set `BATON_TURN_HOST` as a Worker variable. Until both Baton secrets are configured, clients explicitly fall back to direct/STUN P2P. The credential endpoint authenticates the room seat and allows up to 24 credential requests per seat per minute; this limits credential issuance, not relayed bandwidth. Apply the new D1 migration before deploying the Worker. GitHub Actions uses the repository variable `VITE_MULTIPLAYER_API` for the Worker URL ending in `/api/drive12`; the Worker’s `MULTIPLAYER_ORIGIN` must exactly match the Pages origin, `https://notparthyt.github.io`.
 
 The shipped Sites deployment uses the same content with an additional lossless geometry packing step. `tools/site-static.mjs` expects a separately initialized Sites checkout. `tools/check-site.mjs` verifies unpacked model and asset hashes against `dist/`. A standard static web server can use the regular `dist/` output directly.
 

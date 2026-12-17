@@ -17,6 +17,7 @@ export function previewDatabase(host=randomKey()){
   const db=new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('../server/drizzle/0000_private_drive.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('../server/drizzle/0001_multi_drive.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('../server/drizzle/0002_multi_drive_turn.sql',import.meta.url),'utf8'))
   const DB={prepare(sql){
     const query=db.prepare(sql)
     return {bind(...args){return {
