@@ -221,10 +221,14 @@ test('Adaptive Ultra keeps the long view in motion and returns to a full sample 
 })
 test('Multiplayer pause action identifies hosts and GPU preference cycles and persists',async()=>{
   const a=app(),m=a.menu
-  a.duo.online=true;a.duo.host=true
+  a.duo.online=true;a.duo.host=true;a.duo.link={host:true}
+  a.state.pair={peers:new Map()}
   m.show('pause')
+  assert.equal(document.querySelector('[data-action="duo-lobby"] span')?.textContent,'Back to multiplayer lobby')
+  a.state.pair=null
+  m.build()
   assert.equal(document.querySelector('[data-action="lobby"] span')?.textContent,'Host multiplayer')
-  a.duo.host=false;m.build()
+  a.duo.host=false;a.duo.link.host=false;m.build()
   assert.equal(document.querySelector('[data-action="lobby"] span')?.textContent,'Join multiplayer')
   await m.act('settings')
   assert.match(document.querySelector('[data-action="set-gpu"]')?.textContent,/Prefer dedicated GPU/)

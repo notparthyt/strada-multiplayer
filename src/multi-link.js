@@ -222,6 +222,12 @@ export class MultiLink{
     if(this.running)this.process(result)
     this.wake(0)
   }
+  async backToLobby(){
+    if(!this.host||!this.start||!this.running)return
+    const result=await this.claim('lobby')
+    if(this.running)this.process(result)
+    this.wake(0)
+  }
   process(row){
     if(!this.running)return
     this.failures=0
@@ -229,6 +235,12 @@ export class MultiLink{
     this.expires=row.expires
     this.setup=row.setup
     this.members=row.members
+    const backToLobby=!!this.start&&!row.start
+    if(backToLobby){
+      clearInterval(this.tx)
+      this.tx=null
+      this.start=0
+    }
     const active=new Set(row.members)
     for(const [seat,peer] of this.peers){
       if(active.has(seat))continue
@@ -248,6 +260,7 @@ export class MultiLink{
     for(const message of row.signals||[]){
       this.peers.get(message.fromSeat)?.signal(message).catch(()=>this.peers.get(message.fromSeat)?.close(true))
     }
+    if(backToLobby)this.hooks.lobby?.(row)
     if(row.start&&!this.start){
       this.start=row.start
       this.hooks.start?.(row)

@@ -109,6 +109,7 @@ export class Duo{
       receive:(data,clock,seat)=>app.state.pair?.receive(data,clock,seat),
       changed:()=>this.refresh(),
       start:row=>this.enter(row),
+      lobby:()=>this.returnToLobby(),
       end:error=>this.ended(error)
     })
     this.refresh()
@@ -159,6 +160,15 @@ export class Duo{
     this.notice=''
     this.tickGate()
     a.audio.cue('confirm')
+  }
+  returnToLobby(){
+    const a=this.app,s=a.state
+    this.locked=false
+    this.code=''
+    this.notice=''
+    if(s.pair)a.restart(clamp(s.d,0,LENGTH-10),'drive')
+    a.menu.show('lobby')
+    this.refresh(true)
   }
   tickGate(){
     const a=this.app,s=a.state
@@ -261,6 +271,11 @@ export class Duo{
     if(name==='admit'&&l?.host&&l.members.length>1){
       this.busy=true;this.notice=''
       try{await l.startTogether()}catch(e){this.notice=errors[e.message]||errors.network}
+      this.busy=false;this.refresh(true);return
+    }
+    if(name==='lobby'&&l?.host){
+      this.busy=true;this.notice=''
+      try{await l.backToLobby()}catch(e){this.notice=errors[e.message]||errors.network}
       this.busy=false;this.refresh(true);return
     }
     if(name==='copy'&&this.waiting){

@@ -127,7 +127,11 @@ async function route(req,env,now){
     else await run('DELETE FROM multi_drive_member WHERE room=? AND seat=? AND member_key=?',room,msg.seat,memberKey)
     return json({left:true},200,origin)
   }
-  if(msg.op==='start'){
+  if(msg.op==='lobby'){
+    if(msg.seat!==0)return deny(origin)
+    await run('UPDATE multi_drive SET opened=?,start_at=0 WHERE room=?',now,room)
+    await run('DELETE FROM multi_drive_signal WHERE room=?',room)
+  }else if(msg.op==='start'){
     if(msg.seat!==0)return deny(origin)
     const count=await first('SELECT COUNT(*) AS n FROM multi_drive_member WHERE room=? AND seen>?',room,now-gap)
     if(!count||count.n<2)return json({error:'away'},409,origin)

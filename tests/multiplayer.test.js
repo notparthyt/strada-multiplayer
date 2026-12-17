@@ -67,6 +67,23 @@ test('Only active room members can start; start and encrypted peer signals are r
   assert.equal((await send({...seat,op:'sync'})).status,403)
 })
 
+test('Host can return a started room to its lobby so more players can join',async t=>{
+  const {create,send,code,room,key,clock}=scene(t)
+  await send(create)
+  const guest={code,key:newTicket(),op:'join'}
+  const joined=await send(guest)
+  const seat={...guest,room,seat:joined.seat}
+  await send({...create,op:'start'})
+  assert.equal((await send({...seat,op:'lobby'})).status,403)
+  const lobby=await send({...create,room,op:'lobby'})
+  assert.equal(lobby.status,200)
+  assert.equal(lobby.start,0)
+  assert.equal(lobby.expires,clock()+15*60*1000)
+  const next=await send({code,key:newTicket(),op:'join'})
+  assert.equal(next.status,200)
+  assert.equal(next.seat,2)
+})
+
 test('CORS is limited to the configured Pages origin and membership expires',async t=>{
   const {create,send,code,key,room,advance}=scene(t)
   assert.equal((await send(create,'https://attacker.example')).status,403)

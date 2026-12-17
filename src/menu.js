@@ -200,7 +200,8 @@ export class Menu {
       if(s.pair){
         const t=this.app.duo.partner()
         body='<nav>'+row('resume','Resume','resume')+
-          (t.active?row('duo-regroup','Regroup','duo'): '')+
+          (t?.active?row('duo-regroup','Regroup','duo'): '')+
+          (this.app.duo.link?.host?row('duo-lobby','Back to multiplayer lobby','duo'):'')+
           row('photo','Photo mode','photo')+row('settings','Settings','tune')+row('controls','Controls','controls')+
           row('exitPair','End private drive','close')+'</nav>'
       }
