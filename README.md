@@ -121,27 +121,14 @@ node tools/check-duo.mjs --same --code --retina --reload-host --impact
 
 ### Deploying multiplayer
 
-GitHub Pages is deployed by `.github/workflows/pages.yml`. After the first workflow run, set the Pages source to **GitHub Actions** in repository settings. To enable internet multiplayer, deploy `server/index.js` as a Cloudflare Worker and bind a D1 database named `strada-multiplayer` as `DB`. The Worker may serve its own static assets with the `ASSETS` binding, but the game remains published on Pages.
+GitHub Pages is deployed by `.github/workflows/pages.yml`. The live site is `https://notparthyt.github.io/strada-multiplayer/`. Internet multiplayer uses the Cloudflare Worker configured in `wrangler.jsonc` and its D1 database. Apply database migrations and deploy with:
 
-Create `wrangler.jsonc` with the Worker entry point and these bindings (replace the database ID after creating D1):
-
-```jsonc
-{
-  "name": "strada-multiplayer",
-  "main": "server/index.js",
-  "compatibility_date": "2026-12-17",
-  "assets": { "directory": "./dist", "binding": "ASSETS" },
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "strada-multiplayer",
-    "database_id": "REPLACE_WITH_D1_DATABASE_ID",
-    "migrations_dir": "server/drizzle"
-  }],
-  "vars": { "MULTIPLAYER_ORIGIN": "https://<github-user>.github.io" }
-}
+```sh
+npx wrangler d1 migrations apply strada-multiplayer --remote
+npx wrangler deploy
 ```
 
-Create the D1 database with `npx wrangler d1 create strada-multiplayer`, apply both migrations with `npx wrangler d1 migrations apply strada-multiplayer --remote`, then set the host-pass digest using `npx wrangler secret put STRADA_HOST_SHA256` and deploy with `npx wrangler deploy`. Generate a private host launcher with `node tools/host-access.mjs https://<github-user>.github.io/strada-multiplayer/`; keep the launcher outside the repository. Set the repository Actions variable `VITE_MULTIPLAYER_API` to `https://<worker-host>/api/drive12` and rerun the Pages workflow. The `MULTIPLAYER_ORIGIN` Worker variable must match the Pages origin exactly. Never commit the host pass or its digest.
+The Worker host-pass digest is stored as the `STRADA_HOST_SHA256` secret. To provision a new private host launcher and rotate that secret, run `node tools/host-access.mjs https://notparthyt.github.io/strada-multiplayer/`, then pass its printed digest to `npx wrangler secret put STRADA_HOST_SHA256`. Keep the generated launcher outside the repository and never commit the host pass or its digest. GitHub Actions uses the repository variable `VITE_MULTIPLAYER_API` for the Worker URL ending in `/api/drive12`; the Worker’s `MULTIPLAYER_ORIGIN` must exactly match the Pages origin, `https://notparthyt.github.io`.
 
 The shipped Sites deployment uses the same content with an additional lossless geometry packing step. `tools/site-static.mjs` expects a separately initialized Sites checkout. `tools/check-site.mjs` verifies unpacked model and asset hashes against `dist/`. A standard static web server can use the regular `dist/` output directly.
 

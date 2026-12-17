@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "strada-multiplayer",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-17",
+  "account_id": "00a040dd29ef2a7e4232b5aa01aecde1",
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "strada-multiplayer",
+    "database_id": "5e534cc4-6d6f-4c3d-bc3e-ae22dc737d47",
+    "migrations_dir": "server/drizzle"
+  }],
+  "vars": {
+    "MULTIPLAYER_ORIGIN": "https://notparthyt.github.io"
+  }
+}
