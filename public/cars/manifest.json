@@ -1,0 +1,29 @@
+{
+  "license": "CC BY-NC 4.0 — user supplied for non-commercial use",
+  "cars": [
+    {
+      "id": "mclaren-p1-gtr",
+      "name": "McLaren P1 GTR",
+      "modelUrl": "./cars/mclaren-p1-gtr.glb",
+      "sourceFile": "free_mclaren_p1_gtr.glb",
+      "rig": "procedural seated driver + steering hardware",
+      "lowEnd": true
+    },
+    {
+      "id": "toyota-supra",
+      "name": "Toyota GR Supra",
+      "modelUrl": "./cars/toyota-supra.glb",
+      "sourceFile": "toyota_gr_supra.glb",
+      "rig": "original steering wheel and low-poly seated driver",
+      "lowEnd": true
+    },
+    {
+      "id": "bmw-m4-gt3",
+      "name": "BMW M4 GT3 Evo",
+      "modelUrl": "./cars/bmw-m4-gt3.glb",
+      "sourceFile": "2025_bmw_m4_gt3_evo_g82.glb",
+      "rig": "original wheel nodes and low-poly seated driver",
+      "lowEnd": true
+    }
+  ]
+}

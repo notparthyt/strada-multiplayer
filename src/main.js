@@ -92,7 +92,7 @@ export class Strada {
     this.workTimer=new WorkTimer(game.r.getContext())
     const sample=this.audio.surfaceMaps(game.rig.u,game.r,game.funivia?.run)
       .then(()=>{this.state.sampleWater=game.trails.sample=this.audio.sonic.water})
-    if(this.prefs.car)await this.select(this.prefs.car)
+    if(this.prefs.car)await this.select(this.prefs.car,this.prefs.variant)
     else this.applyDesign()
     this.applyPrefs()
     this.state.reset()
@@ -191,9 +191,10 @@ export class Strada {
     this.menu.close()
     this.applyPrefs()
   }
-  async select(id){
-    if(id===this.state.carId||(this.state.competing||this.state.racing)&&this.state.started)return
-    await this.game.changeCar(id,this.prefs.paints[id])
+  async select(id,variant=undefined){
+    const variantChanged=variant!==undefined&&variant!==this.prefs.variant
+    if(id===this.state.carId&&!variantChanged||(this.state.competing||this.state.racing)&&this.state.started)return
+    await this.game.changeCar(id,this.prefs.paints[id],variant??this.prefs.variant)
     this.state.select(id)
     this.prefs.car=id
     this.applyDesign()

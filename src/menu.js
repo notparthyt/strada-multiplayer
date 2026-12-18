@@ -486,7 +486,7 @@ export class Menu {
       const selected=selectorLineup[id],base=selected?.base??id
       try{
         p.variant=id
-        await app.select(base)
+        await app.select(base,id)
         this.index=id
         app.save()
         this.build()

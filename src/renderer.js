@@ -22,7 +22,7 @@ import {surfaceMaterials} from './surface.js'
 import {Landscape} from './landscape.js'
 import {corridor} from './road.js'
 import {RoadBands} from './road-bands.js'
-import {vehicleData,Motor,lineup} from './motor.js'
+import {vehicleData,Motor,lineup,selectorLineup} from './motor.js'
 import {ContactTrails} from './contact-trails.js'
 import {Leaves} from './leaves.js'
 import {Rainfall} from './weather.js'
@@ -54,6 +54,8 @@ import {loadFunivia} from './funivia.js'
 import {loadBridges} from './bridges.js'
 import {loadBasin} from './basin.js'
 import {CHUNK,roadPoint,heading,curve,grade,bank,clamp,smooth,blend,forests,mix} from './route.js'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 
 const V=T.Vector3, M=T.Matrix4
 const defaultViews=[
@@ -128,6 +130,9 @@ export class Renderer {
     this.models=new Map()
     this.position=0
     this.lens=new PhotoLens()
+    this.externalCar=null
+    this.externalVariant=-1
+    this.externalModels=new Map()
   }
   async prepare(index=0,redraw){
     this.handheld=handheld(globalThis.matchMedia?.('(pointer:coarse)').matches,this.canvas.clientWidth,this.canvas.clientHeight)
@@ -226,7 +231,7 @@ export class Renderer {
       .finally(()=>this.models.delete(id)))
     return this.models.get(id)
   }
-  async changeCar(id,tint=lineup[id].tint){
+  async changeCar(id,tint=lineup[id].tint,variant=-1){
     if(!this.data[id])await this.model(id)
     prepareCoachView(this.data[id])
     this.crashes?.reset()
@@ -270,6 +275,59 @@ export class Renderer {
     this.car.setPaint(tint)
     this.reflector.setPaint(tint)
     this.scene.add(this.car,this.reflector)
+    if(variant>=3&&selectorLineup[variant]?.modelUrl){
+      const modelUrl=selectorLineup[variant].modelUrl
+      let group=this.externalModels.get(modelUrl)
+      if(!group){
+        const loader=new GLTFLoader()
+        loader.setMeshoptDecoder(MeshoptDecoder)
+        const gltf=await loader.loadAsync(modelUrl)
+        group=gltf.scene
+        group.name='External car '+selectorLineup[variant].name
+        group.traverse(o=>{
+          if(o.isMesh){
+            o.castShadow=true
+            o.receiveShadow=true
+            o.frustumCulled=false
+          }
+        })
+        group.updateMatrixWorld(true)
+        const bounds=new T.Box3().setFromObject(group)
+        const size=bounds.getSize(new T.Vector3())
+        const horizontal=Math.max(size.x,size.z)
+        const fit=horizontal>0?4.7/horizontal:1
+        group.scale.multiplyScalar(fit)
+        group.updateMatrixWorld(true)
+        const fitted=new T.Box3().setFromObject(group)
+        const center=fitted.getCenter(new T.Vector3())
+        group.userData.fitOffset={x:center.x,y:fitted.min.y,z:center.z}
+        group.userData.wheelPhase=0
+        this.externalModels.set(modelUrl,group)
+      }
+      if(this.externalCar&&this.externalCar!==group)this.externalCar.visible=false
+      this.externalCar=group
+      this.externalVariant=variant
+      this.externalCar.visible=true
+      this.scene.add(this.externalCar)
+      if(this.car){
+        const offset=this.externalCar.userData.fitOffset
+        this.externalCar.position.copy(this.car.position)
+        this.externalCar.quaternion.copy(this.car.quaternion)
+        this.externalCar.rotateY(Math.PI)
+        if(offset){
+          const local=new T.Vector3(offset.x,offset.y,offset.z).applyQuaternion(this.externalCar.quaternion)
+          this.externalCar.position.sub(local)
+        }
+        this.externalCar.updateMatrixWorld(true)
+      }
+      this.car.visible=false
+      this.reflector.visible=false
+    }else{
+      if(this.externalCar)this.externalCar.visible=false
+      this.externalVariant=-1
+      this.car.visible=true
+      this.reflector.visible=true
+    }
     this.trails.reset()
     this.force=true
   }
@@ -376,6 +434,29 @@ export class Renderer {
     buddy.params.coachFinish.value.copy(this.car.params.coachFinish.value)
     buddy.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
     buddy.updateMatrixWorld()
+    if(this.externalCar?.visible){
+      const offset=this.externalCar.userData.fitOffset
+      this.externalCar.position.copy(this.car.position)
+      this.externalCar.quaternion.copy(this.car.quaternion)
+      this.externalCar.rotateY(Math.PI)
+      if(offset){
+        const local=new T.Vector3(offset.x,offset.y,offset.z).applyQuaternion(this.externalCar.quaternion)
+        this.externalCar.position.sub(local)
+      }
+      this.externalCar.userData.wheelPhase=(this.externalCar.userData.wheelPhase||0)+Math.abs(s.vel||0)*.012
+      const wheelPhase=this.externalCar.userData.wheelPhase
+      this.externalCar.traverse(o=>{
+        if(/WHEEL_|3DWheel/i.test(o.name)){
+          o.rotation.x=wheelPhase
+        }
+      })
+      this.externalCar.updateMatrixWorld(true)
+      for(const node of this.externalCar.children){
+        if(/WHEEL_FL|Wheel_01_LF|Front L/i.test(node.name)){
+          node.rotation.y+=0
+        }
+      }
+    }
     const u=this.u
     u.playerPos.value.copy(this.car.position);u.playerDir.value.set(Math.sin(a),0,-Math.cos(a))
     u.brakePower.value=brake;u.lampsOn.value=light
@@ -601,6 +682,17 @@ export class Renderer {
     this.updateCar(s,shutter)
     this.cockpit.depthEnabled=this.cabinDepth!==false&&this.adaptive&&!still&&!orbit
     this.positionCamera(s,orbit)
+    if(this.externalCar?.visible){
+      const offset=this.externalCar.userData.fitOffset
+      this.externalCar.position.copy(this.car.position)
+      this.externalCar.quaternion.copy(this.car.quaternion)
+      this.externalCar.rotateY(Math.PI)
+      if(offset){
+        const local=new T.Vector3(offset.x,offset.y,offset.z).applyQuaternion(this.externalCar.quaternion)
+        this.externalCar.position.sub(local)
+      }
+      this.externalCar.updateMatrixWorld(true)
+    }
     this.lens.set(this.camera,this.car,orbit,this.cockpit)
     this.updateTraffic(s,orbit,shutter)
     this.rival.update(s,orbit,this.look.rear)

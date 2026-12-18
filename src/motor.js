@@ -18,9 +18,9 @@ export const lineup = [
 ]
 export const selectorLineup=[
   lineup[0],lineup[1],lineup[2],
-  {...lineup[0],name:'Corsa GT',year:'2026',power:548,weight:1485,speed:312,grip:1.11,tint:7,base:0},
-  {...lineup[1],name:'Falco XX',year:'2026',power:735,weight:1405,speed:342,grip:1.19,tint:8,base:1},
-  {...lineup[2],name:'Strale Sprint',year:'1984',power:390,weight:1125,speed:286,grip:1.01,tint:13,base:2},
+  {...lineup[0],name:'McLaren P1 GTR',year:'2015',type:'Twin-turbo V8',power:986,weight:1490,speed:354,grip:1.21,tint:7,base:0,modelUrl:'./cars/mclaren-p1-gtr.glb'},
+  {...lineup[1],name:'Toyota GR Supra',year:'2020',type:'Turbocharged inline-six',power:382,weight:1520,speed:250,grip:1.12,tint:8,base:1,modelUrl:'./cars/toyota-supra.glb'},
+  {...lineup[2],name:'BMW M4 GT3 Evo',year:'2025',type:'Twin-turbo inline-six',power:590,weight:1380,speed:300,grip:1.24,tint:13,base:2,modelUrl:'./cars/bmw-m4-gt3.glb'},
 ]
 export const colours=[
   ['Titanium','#626a76'],['Vermilion','#ab1e0a'],['Giallo','#f2a218'],['Alpine','#0e5148'],

@@ -1,0 +1,9 @@
+Strada external car models
+
+McLaren P1 GTR: free_mclaren_p1_gtr.glb
+Toyota GR Supra: toyota_gr_supra.glb
+BMW M4 GT3 Evo: 2025_bmw_m4_gt3_evo_g82.glb
+
+License: CC BY-NC 4.0 (non-commercial use), as supplied by the user.
+The optimized GLBs include original source geometry plus a lightweight procedural
+driver rig and reduced-mesh variants for low-end hardware.
